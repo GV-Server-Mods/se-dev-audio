@@ -34,9 +34,10 @@ A near shot with a distant version, in any `.sbc` under the mod's `Data` folder:
 
 - **Wave paths start at the mod's folder;** a file not found there is looked for in the game's own content (`MyDefinitionManager.cs:8945-8980`, `MyWaveBank.cs:18-39`). The ending must be `.xwm` or `.wav` in lower case (`MyDefinitionManager.cs:8965`).
 - **`VolumeVariation` cuts a loud cue down to `Volume` 1.** `Volume` above 1 is allowed, but any variation clamps the result to 0-1 (`MyXAudio2.cs:1826-1830`). One unit moves the volume by up to 0.07.
-- **`Pitch` is in semitones, `PitchVariation` in hundredths of one,** up or down: 200 is two semitones each way (`MyXAudio2.cs:1368-1371`, `:1834-1838`). Pitch also changes the speed, so a file with silence at its front starts early or late.
+- **`Pitch` is in semitones, `PitchVariation` in hundredths of one,** up or down: 200 is two semitones each way (`MyXAudio2.cs:1368-1371`, `:1834-1838`). Pitch also changes the speed, so a file with silence at its front starts early or late. A voice can't go above double speed, 12 semitones, in all (`MySourceVoice.cs:171`).
 - **A file is picked at random,** and an emitter avoids its last one only with three or more files (`MyCueBank.cs:401-405`). Weapons that take emitters from a pool still repeat: make 5 to 8 variants for a fast gun.
-- **`Type="D2"` waves play to the player in that ship or holding that tool;** a cue without them plays its `D3` waves there.
+- **`Type="D2"` waves play when the sound isn't placed in the world.** By itself that happens only if the block or character that makes the sound is the very thing the player controls: that cockpit, not a gun on the same ship. Otherwise the caller must ask for it, as hand weapons and ship sounds do (`MyEntity3DSoundEmitter.cs:420-431`, `:951-960`, `:1096-1108`). A cue without `D2` waves plays its `D3` ones there.
+- **A stereo `D2` file comes out as mono:** the game sends every channel to every speaker at full level (`MyXAudio2.cs:1874-1883`), so left and right add up and can clip. Music may escape it, since the game gives its voice a new output afterwards. Give `D2` waves mono files too, a little softer. [SOFT] until heard in game.
 - **Name a cue plainly and use that name, and it plays in every world.** The game looks for the name as given. Only if there is none does it try `Arc` in front, for normal sound, and `Real` in front, for a vacuum in a world with realistic sound on (`MySoundPair.cs:73-97`, `MyEntity3DSoundEmitter.cs:638-664`). With only an `Arc` cue, that vacuum is silent.
 - **A definition in a later mod replaces an earlier one of the same name,** so a mod can give another mod's block or weapon a new sound without touching it (`MyDefinitionManager.cs:640-642`).
 - **A looped cue started in the world's first 6 seconds skips its `Start` wave** (`MyEntity3DSoundEmitter.cs:952-956`).
@@ -54,6 +55,8 @@ A near shot with a distant version, in any `.sbc` under the mod's `Data` folder:
 
 - **Stereo output fades every sound a second time,** by `1 - distance / MaxDistance`; surround output has the curve alone (`MyXAudio2.cs:1602-1609`, `X3DAudioExtensions.cs:37`). Players have both, so ask a tester which one they hear and judge ranges on each.
 - **Distant versions:** `Distance` is where the distant cue takes over. `DistanceCrossfade` is the distance where the blend **begins**, not its width; between the two both sounds play and take two places. Left out, the sound switches at once (`MyEntity3DSoundEmitter.cs:864-935`, `VRage/DistantSound.cs:63`).
+- **The blend dips.** Its two volumes always add up to 1, which leaves unrelated sounds about 3 dB softer in the middle (`MyEntity3DSoundEmitter.cs:884-890`, `:987-988`). Make the distant cue a little louder, or keep the blend short.
+- **`UpdateDistance` above 0 replaces `MaxDistance` as the range in which a sound may start** (`MyXAudio2.cs:1751-1755`); below `MaxDistance` it cuts the sound off early.
 - **Near or far is chosen as the sound starts.** A loop switches later only if its owner keeps calling the emitter's `Update()`: the game's functional blocks do (`MyFunctionalBlock.cs:403`), WeaponCore never does, and your own script must. A one-shot never switches, and a player who arrives halfway hears nothing of it.
 - **`PreventSynchronization` N drops a sound that starts within N frames of the last one of the same cue, if it is farther away** (`MyEntity3DSoundEmitter.cs:714-741`). 0 still drops those of the same frame; leave the tag out to turn it off. It costs a volley its farther guns.
 
@@ -79,7 +82,7 @@ Both encoders are in the Space Engineers Mod SDK's `Tools` folder: `xWMAEncode.e
 ## How many sounds play at once
 
 - **At most 128 sounds of one format; the next one is not played at all,** near or far, the player's own included (`MySourceVoicePool.cs:104-126`). A format is encoding, channels and sample rate; ADPCM counts as one whatever its rate (`MyWaveFormat.cs:26`). Category `HUD` and music have places of their own, and a mod's sounds share theirs with the game's and every other mod's of that format.
-- **`SoundLimit` frees none of the 128.** The game mutes the farthest voices past the limit, and they play on to their end (`MySourceVoicePool.cs:209-241`).
+- **`SoundLimit` frees none of the 128.** The game mutes the farthest voices past the limit, and they play on to their end (`MySourceVoicePool.cs:209-241`). It mutes on stereo output only, and only sounds in the world (`MyXAudio2.cs:1602-1609`): on surround it does nothing. [SOFT] It also seems to count voices that have ended, so an earlier near shot can mute a later, farther one. Don't build a mix on it.
 - **A file holds its place until it ends, silence and quiet tail included.** Places a source takes = starts a second x file length in seconds. Add up everything that can happen at once in the biggest scene the mod is meant for.
 
 [SOFT] advice, for mods with many sounds at once:
@@ -96,5 +99,6 @@ Both encoders are in the Space Engineers Mod SDK's `Tools` folder: `xWMAEncode.e
 - **The game bends some loops itself:** a thruster by 4 semitones up or down with its thrust (`MyThrust.cs`, `UpdateSoundState`), reactors, rotors, wheels and the ship sounds likewise (`ShipSoundGroups.sbc`). Those need one steady loop at middle power and no script.
 - **A mod script can't touch the voice:** `emitter.Sound` and its `FrequencyRatio` are off the whitelist. `MyEntity3DSoundEmitter` with `SetPosition`, `SetVelocity`, `VolumeMultiplier`, `PlaySound` and `StopSound` is allowed.
 - **Bend the pitch with a claimed speed.** The game multiplies a 3D voice's pitch by a Doppler factor held between 0.9 and 1 (`MyXAudio2.cs:1574-1577`), worked out from `emitter.Velocity`: the game's own Doppler never raises a pitch, and a claimed receding speed lowers it smoothly by up to 10%. For more range, use several cues of one wave with different `<Pitch>` values, each less than 1 / 0.9 from the next.
+  - It works only while the player's Doppler option is on; with it off the game sets both speeds to zero (`MyXAudio2.cs:1559-1562`). The sound must still be right at its plain pitch.
   - Pass the emitter's constructor a `dopplerScaler` of 0.001 to take the listener's own speed out, and claim 343.5 x (1 / factor - 1) / 0.001 m/s along the line from listener to emitter.
 - **Emitters work on the main thread only** (`MyEntity3DSoundEmitter.cs`, `PlaySound`), and one whose entity is out of the scene stays silent.

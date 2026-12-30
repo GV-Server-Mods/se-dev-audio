@@ -23,7 +23,7 @@
 Only when whole recordings sound too small. After two failed rounds of layers, stop: offer solo recordings and single ingredients again.
 
 - **One event.** All layers start within 15 to 30 ms, low and high together, and die away together. The middle (120 to 500 Hz) ties the bass to the crack; without it the parts are heard separately.
-- **Prefer recordings to computed parts.** A synthetic pop, thump or drawn-on decay is easily heard as fake in a realistic sound. Computed echo is fine.
+- **Prefer recordings to computed parts.** A synthetic pop, thump or drawn-on decay is easily heard as fake in a realistic sound. Computed echo is fine. For invented weapons see `references/sound-design.md`, "Energy weapons and other invented sounds".
 - **Keep the peaks and the natural fall.** Heavy saturation, limiting and drawn level curves make a blast flat and dull. Turn the whole sound down until it fits, then set loudness with the cue's `Volume`.
 - **Speed sets size, within limits.** Slowing explosions to 0.5 to 0.85 makes them bigger. Guns and engines sound stretched after 3 or 4 semitones; 4% either way is safe for making variants.
 - **Open air is part of an outdoor sound.** A dry one reads as indoors. Make the echo as dense noise shaped by the sound itself, highs dying first, 7 to 14 dB under the sound (less under for bigger ones), never as one clear repeat.

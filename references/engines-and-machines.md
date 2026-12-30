@@ -43,6 +43,8 @@ For ship, aircraft and vehicle engines, thrusters, lifts, doors and other loopin
 
 ## When to script
 
+A ship's own engine and thruster sounds come from its ship sound group, which also mutes a custom thruster: `references/game-systems.md`, "Ship sounds".
+
 [HARD] The game bends thrusters, reactors, rotors and wheels by itself (`references/game-sound.md`, "Changing a playing sound's pitch"). Script an engine only for what a cue can't do: a gradual near-to-far change on something the game doesn't update, sound that arrives late by distance, more than a fixed pitch, crowd sharing, hand-over between two objects. Tell the user what the script adds and costs, and get a yes first.
 
 - Start a sound on "due or overdue", never on "due this very tick": a skipped tick leaves it silent.

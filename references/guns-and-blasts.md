@@ -33,6 +33,7 @@ Sizes here: **light** = rifles to small autocannons, **medium** = large autocann
 
 - **Make them from the gun's own near shot:** a band of it (about 30 to 900 Hz for heavy guns, up to 1,500 Hz for light ones), a longer decay and an echo of its own, 6 to 9 dB softer. So near and far match, and all distant guns sound like one world. Real distant recordings mostly clash with the near ones, and some carry mechanical noise in the tail.
 - **A single-shot gun's distant sound may come late:** about 1 s of silence at the front of the file feels right in a large, realistic battle, even though one fixed wait can't match every distance. It holds a place while silent.
+- **All distant guns sound alike or muffled?** See `references/sound-design.md`, "Distance" and "Where the sources disagree with this skill".
 - **A loop's distant sound comes with the flash.** With a delay every burst sounds a second short.
 - **Switch without a blend** when the far file is delayed: a blend plays a second burst.
 - **Where to switch:** start at about a third of the distance the shot is heard to, nearer for light guns than for heavy ones. Set both from the ranges your mod is played at.

@@ -2,7 +2,7 @@
 
 An agent skill for the sounds of any Space Engineers 1 mod: finding and building guns, explosions, hits, engines and machines, writing their audio definitions, encoding the files, and getting a verdict from someone who can hear them.
 
-Every claim is tagged **[HARD]** (read in the game's source, with a `file:line` citation) or **[SOFT]** (measured, seen in play, or judged by ear). What sounds good is a starting point for your own ears, not a standard.
+Every claim is tagged **[HARD]** (read in the game's source, with a `file:line` citation) or **[SOFT]** (measured, seen in play, judged by ear, or taken from a linked source). What sounds good is a starting point for your own ears, not a standard.
 
 ## Files
 
@@ -15,6 +15,8 @@ Every claim is tagged **[HARD]** (read in the game's source, with a `file:line` 
 | `references/guns-and-blasts.md` | Shots, automatic fire, distant shots, explosions, hits by surface |
 | `references/engines-and-machines.md` | Loops, near and far, pitch, several at once, when to write a script |
 | `references/game-sound.md` | How the game plays sounds: cue fields, distance, `.xwm` and `.wav`, seamless loops, the limit of 128, pitch from a script |
+| `references/game-systems.md` | What the game plays by itself (ships, blocks, hits, ambience, music), realistic sound, sounds from a script, memory, and what the game can't do |
+| `references/sound-design.md` | Mixing, repetition, distance, loudness, warnings and invented weapons from published sources, each with its link |
 | `scripts/check_sounds.py` | Checks a mod's sound files and audio definitions; compares two sounds' length, peak and loudness (read-only) |
 | `scripts/how.py` | Prints the sections of the skill whose headings have the given words |
 | `tools/check_skill.py` | Maintainer check: size budgets, frontmatter limits, every path and quoted section reference |
