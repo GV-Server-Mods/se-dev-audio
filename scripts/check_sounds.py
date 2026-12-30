@@ -7,7 +7,8 @@
 Reports, for files: Ogg or unknown data behind a .wav or .xwm ending, an ending not in lower case, and .xwm files of
 one format at different bitrates. For cues in the folder's .sbc files: a wave file that is not in the mod, more than
 one channel in a D3 wave, Start, Loop and End in different encodings, Loopable without a Loop wave (or the reverse),
-VolumeVariation with a Volume above 1, a cue name used twice, and a distant sound that is not in the mod.
+VolumeVariation with a Volume above 1, a cue name used twice, one file used as a Loop and as a Start or End, a stereo
+file in a D2 wave outside music, and a distant sound that is not in the mod.
 "note" lines may be fine: a wave or distant sound can be the game's own. "problem" lines are not; any makes exit code 1.
 
 An .xwm shows the length it decodes to, padding included, so a loop's length can be held against its source.
@@ -66,6 +67,7 @@ class Wave:
 class Cue:
     name: str
     source: str
+    music: bool
     volume: float
     volume_variation: float
     loopable: bool
@@ -249,9 +251,9 @@ def cue_from_xml(node: ET.Element, source: str) -> Cue:
     waves = [Wave(wave.get('Type') == 'D3', {part: text_of(wave, part) for part in PARTS if text_of(wave, part)})
              for wave in node.iterfind('Waves/Wave')]
     distant = [d.get('Sound') or d.get('sound') or '' for d in node.iterfind('DistantSounds/DistantSound')]
-    return Cue(text_of(node, 'Id/SubtypeId'), source, number_of(node, 'Volume', 1.0),
-               number_of(node, 'VolumeVariation', 0.0), text_of(node, 'Loopable').lower() == 'true', waves,
-               [d for d in distant if d])
+    return Cue(text_of(node, 'Id/SubtypeId'), source, text_of(node, 'Category') == 'Music',
+               number_of(node, 'Volume', 1.0), number_of(node, 'VolumeVariation', 0.0),
+               text_of(node, 'Loopable').lower() == 'true', waves, [d for d in distant if d])
 
 
 def read_cues(files: list[Path], report: Report) -> list[Cue]:
@@ -274,6 +276,8 @@ def check_wave(cue: Cue, wave: Wave, mod: Path, sounds: dict[Path, Sound], repor
             encodings.add(sounds[path].encoding)
             if wave.in_world and sounds[path].channels != 1:
                 report.problems.append(f'{cue.name}: {name} has {sounds[path].channels} channels; a D3 wave must be mono')
+            if not wave.in_world and not cue.music and sounds[path].channels == 2:
+                report.notes.append(f'{cue.name}: {name} is stereo, but a D2 wave is heard as mono')
         elif not path.exists():
             report.notes.append(f'{cue.name}: {name} is not in the mod; it must be one of the game\'s files')
     if len(encodings) > 1:
@@ -283,6 +287,15 @@ def check_wave(cue: Cue, wave: Wave, mod: Path, sounds: dict[Path, Sound], repor
         report.notes.append(f'{cue.name}: Loopable is true but a wave has no Loop file, so nothing repeats')
     if not cue.loopable and 'Start' in wave.parts and 'Loop' in wave.parts:
         report.problems.append(f'{cue.name}: Loopable is not true, so only the Start file plays, never the Loop')
+
+
+def check_roles(cues: list[Cue], report: Report) -> None:
+    roles: dict[str, set[bool]] = {}
+    for wave in (wave for cue in cues for wave in cue.waves):
+        for part, name in wave.parts.items():
+            roles.setdefault(name.replace('\\', '/').lower(), set()).add(part == 'Loop')
+    report.problems += [f'{name}: used as a Loop and as a Start or End; the game keeps one of the two, so ship a copy'
+                        for name, uses in sorted(roles.items()) if len(uses) > 1]
 
 
 def check_cues(cues: list[Cue], mod: Path, sounds: dict[Path, Sound], report: Report) -> None:
@@ -298,6 +311,7 @@ def check_cues(cues: list[Cue], mod: Path, sounds: dict[Path, Sound], report: Re
             check_wave(cue, wave, mod, sounds, report)
         report.notes += [f'{cue.name}: distant sound {d} is not in the mod; it must be one of the game\'s cues'
                          for d in cue.distant if d not in known]
+    check_roles(cues, report)
 
 
 def print_compare(first: Sound, second: Sound) -> None:

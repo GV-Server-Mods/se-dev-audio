@@ -184,6 +184,21 @@ class CheckSounds(unittest.TestCase):
         self.assertIn('has 2 channels; a D3 wave must be mono', out)
         code, out = self.run_mod({'Audio/s.wav': pcm(channels=2)}, cue.replace('D3', 'D2'))
         self.assertEqual(code, 0, out)
+        self.assertIn('is stereo, but a D2 wave is heard as mono', out)
+
+    def test_stereo_music_is_fine(self):
+        cue = self.cue(r'<Start>Audio\s.wav</Start>', '<Category>Music</Category>').replace('D3', 'D2')
+        code, out = self.run_mod({'Audio/s.wav': pcm(channels=2)}, cue)
+        self.assertEqual(code, 0, out)
+        self.assertIn('0 note(s)', out)
+
+    def test_one_file_in_two_roles(self):
+        loop = self.cue(r'<Loop>Audio\a.wav</Loop>', '<Loopable>true</Loopable>', 'Hum')
+        code, out = self.run_mod({'Audio/a.wav': pcm()}, loop + self.cue(r'<Start>audio/A.wav</Start>'))
+        self.assertEqual(code, 1)
+        self.assertIn('used as a Loop and as a Start or End', out)
+        code, out = self.run_mod({'Audio/a.wav': pcm()}, loop + loop.replace('Hum', 'Buzz'))
+        self.assertEqual(code, 0, out)
 
     def test_mixed_bitrates(self):
         _, out = self.run_mod({'Audio/a.xwm': xwma(48), 'Audio/b.xwm': xwma(32)})
