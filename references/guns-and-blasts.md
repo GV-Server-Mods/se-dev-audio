@@ -1,0 +1,57 @@
+# Guns, explosions and hits
+
+[SOFT] throughout unless tagged: defaults to check by ear, learned on realistic guns and blasts and judged mostly on listening files, not in game. For energy weapons and other invented ones, keep the rules on size, length, variants, salvos and distance, and choose the character freely. How to build and review: `references/making-sounds.md`. Cue fields and formats: `references/game-sound.md`.
+
+Sizes here: **light** = rifles to small autocannons, **medium** = large autocannons to tank guns, **heavy** = big artillery and ship guns.
+
+## Shots
+
+- **Size is boom and length, not the label.** A heavy gun needs a large blast that holds 0.2 to 0.6 s before it drops 10 dB, and its whole ring. Too big fails as well: a light gun that sounds like artillery is wrong.
+- **Keep the ring whole up close.** A cut-short tail is heard as cheap.
+- **Light and medium: one untouched recording.** Heavy guns are where whole recordings can sound too small; then build from 2 to 7 (opening shot, body, bass thump, long real ring).
+- **Keep the order of sizes.** Put the mod's guns side by side: each should sound bigger than the class below it, and guns that fire the same ammunition should sound alike.
+- **One bang is one barrel.** People count hits: a single barrel gets a sound with one bang, and one with three or four belongs only on a mount with that many. Cut out second bangs hidden in the recording.
+- **Variants:** 5 to 8 for a fast gun, 2 to 4 for a slow one, all from the same source, within about 2 dB and a fraction of a semitone of each other. Leave the cue's `PitchVariation` out.
+
+### Barrels that fire together
+
+**One sound a salvo, not one a barrel.** Two random files in the same instant are 3 to 6 dB louder than one, so salvos jump. Make each file a whole salvo, as loud as the barrels were together, with later barrels at the weapon's own interval. The weapon must then always fire whole salvos.
+
+### Automatic fire
+
+- **A loop from about 300 rounds a minute up:** one place a burst instead of 5 to 25 (`references/game-sound.md`, "How many sounds play at once"). Below that, one sound a shot.
+- **A loop needs a fixed rate of fire.** Keep single shots on a gun whose rate the player can set, that slows as it heats, or that fires its barrels in turn.
+- **Use the rate the gun really fires, not the one written in its definition.** The game runs 60 ticks a second and shots land on whole ticks, so the true interval is a whole number of ticks. Time it in game if you don't know how your weapon rounds.
+- **Build it from 16 or more different single shots of one gun,** at the true interval, each cut to its own punch. Ship about four versions of the loop, since two guns that play the same one comb.
+- **Some variation, narrow:** 0.2 to 0.3 semitones. One low shot makes the burst sound silly.
+- **No wobble.** A low note near 100 Hz that moves from shot to shot is heard as vibrato. Bring the notes below about 320 Hz to one pitch and level in every shot, and fade them out before the next shot.
+- **Twins read as two guns when they drift:** in the sound, the second fires a few percent slower, so the two run from together to half a beat apart and back every 1.5 to 2 s. A fixed 5 to 17 ms offset sounds like one fat gun. Different shots for each, one shared bass, and a whole number of rounds each in the loop so it closes.
+- **The `End` wave is the last shot's ring,** starting so that no extra thump follows.
+- When the server runs slow, the loop keeps its beat while the shots slow down; they meet again at the next burst.
+
+## Distant shots
+
+- **Make them from the gun's own near shot:** a band of it (about 30 to 900 Hz for heavy guns, up to 1,500 Hz for light ones), a longer decay and an echo of its own, 6 to 9 dB softer. So near and far match, and all distant guns sound like one world. Real distant recordings mostly clash with the near ones, and some carry mechanical noise in the tail.
+- **A single-shot gun's distant sound may come late:** about 1 s of silence at the front of the file feels right in a large, realistic battle, even though one fixed wait can't match every distance. It holds a place while silent.
+- **A loop's distant sound comes with the flash.** With a delay every burst sounds a second short.
+- **Switch without a blend** when the far file is delayed: a blend plays a second burst.
+- **Where to switch:** start at about a third of the distance the shot is heard to, nearer for light guns than for heavy ones. Set both from the ranges your mod is played at.
+
+## Explosions
+
+- **A hit lands as one event,** lows and highs at the same instant, falling away together. Whole recordings of a real detonation do that by themselves and beat most layered builds, the largest included.
+- **Open with a shockwave:** a hard, bright crack with a bass thump you feel. Bass alone is dull; the crack must be in the recording, since one laid over a slow, bassy blast stays separate.
+- **Rumble has a right length:** too little is weak, too long drags. For a medium-to-heavy shell, start with lows that last about 1.3 s.
+- **Longer with size:** small shell 1 to 1.5 s, medium 3 to 4 s, heavy 4 to 5 s, big bomb or warhead 9 to 10 s, that one with a double blow and thunder rolling back.
+- **Clean, then not too clean.** Remove scratch, fizz and pulsing from the tail, but a bare tail is boring. For large shells add a little chaos from about 0.3 s on: small secondary blasts and a few separate heavy pieces, 9 to 12 dB under the hit.
+- **What often sounds wrong in a realistic blast:** wispy or fiery whooshes, synthetic tones, ricochets, wood and metal ticks meant as fragments (they sound like boxes being smashed), dry room sound.
+- **A layered build that works:** a bright blast, a dense blast and a low-passed thump together; for larger shells more blasts behind, each slower, softer and darker; open-air echo; five variants from different takes.
+- **The far explosion** is the near one through a 30 to 900 Hz filter, 6 dB softer, with the flash.
+
+## Hits by surface
+
+- **Large shells and bombs:** the same blast for all, followed by what falls: metal pieces on a ship, earth and stones on the ground, a column of water on water. The fall lies under the hit and lasts 1 to 3 s longer than on the hull.
+- **Bullets on metal:** short real impacts, with or without ricochets. **On ground:** a dirt thud. **On water:** a dry smack with a short hiss of spray; sloshing and splashing sound like play.
+- **On people:** ask how graphic the mod should be. A plain thud with no flesh or body sounds is the safe default.
+- **Shells passing by:** about three variants, best kept for large rounds.
+- **Keep a fast gun's hits short** (about 1 s), or a burst fills the 128 places of its format.
