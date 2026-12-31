@@ -2,6 +2,7 @@
 
   python <skill>/scripts/distant_sounds.py shot.wav --out made            made/shot_intermediate.wav, made/shot_far.wav
   python <skill>/scripts/distant_sounds.py shot_a.wav shot_b.wav --out made        a set of variants, each with its own echo
+  python <skill>/scripts/distant_sounds.py shot.wav --out made --echo-from real.wav        the echo of a real recording
   python <skill>/scripts/distant_sounds.py shot.wav --out made --intermediate pop=3 echo=0 --far highs=-4 silence=1
 
 Settings, after --intermediate or --far as name=number. 0 dB is what recordings at that range measured, and the default
@@ -9,8 +10,8 @@ except where given:
   highs    dB, everything above 250 Hz, pop and echo included: down is duller, up is clearer
   pop      dB, the crack at the start alone, taken from the near sound itself; the intermediate default is 6, a listener's pick
   tail     dB, the near sound's own highs behind the pop: up keeps more of the recording's ring
-  echo     dB, the computed open-air echo; -60 or less leaves it out, so that only the filtered near sound is left, which
-           is the intermediate default; echo=0 turns it on
+  echo     dB, the open-air echo, computed or from --echo-from; -60 or less leaves it out, so that only the filtered near
+           sound is left, which is the intermediate default. With --echo-from 0 is as strong as in that recording, -9 the default
   length   s without the silence; 0 is as long as the near sound, or until the last echo if that is later
   level    dB of loudness against the near sound (K-weighted, loudest 0.4 s); -4 and -9 if left out
   silence  s in front, so that the shot comes after the flash
@@ -21,6 +22,9 @@ What it does, from close, middle and far recordings of the same guns. A filter a
 3. If echo is on, fills the gap: a swell 0.1 to 0.4 s behind the pop, a faint one near 1 s, and a soft roll under the boom.
    It is dense noise in the colour of the pop, never copies of the pop: copies ring and rattle, since each repeats the
    spacing of the hits inside the pop. The boom has no separate echo, so one shot stays one bang.
+--echo-from takes the echo from a real recording instead: one shot in open country, cut so that the shot comes first and
+nothing but its echo follows, at the near sound's sample rate. What follows its pop is laid behind ours, above 250 Hz only,
+each band as far under our pop as it was under its own.
 Not for loops: the game picks near or far as a sound starts. Wire the tiers with the nearest DistantSound first.
 
 Reads PCM or float .wav, first channel (decode an .xwm first: xWMAEncode in.xwm out.wav); writes 16-bit mono .wav at the
@@ -44,6 +48,9 @@ ROLL_BANDS = 3  # the roll reaches up to 1 kHz
 NO_ECHO = -60.0  # dB
 ECHO_CAP = -6  # dB against the pop: nearer than that an echo is heard as a second shot
 ECHO_DULLS = (0, 0, -1, -2, -6, -14, -26)  # dB a second, for each band
+JOIN = (0.08, 0.25)  # s after the pop: a real echo fades in here, once the source's own bang is over
+MATCH = 9.0  # dB, the most one band of a real echo is turned to suit the colour of our pop
+REAL_ECHO = -9.0  # dB, both defaults once there is a source
 CEILING = 0.98
 SHORTEST = 0.5  # s
 
@@ -181,6 +188,27 @@ def echo(direct: list[list[float]], shape: Shape, settings: Settings, pop: int, 
     return added(out)
 
 
+def real_echo(direct: list[list[float]], source: list[float], settings: Settings, pop: int, rate: int) -> list[float]:
+    """What follows the pop in a real recording, laid behind ours. Each band sits under our pop as it sat under its own.
+
+    The lowest band is left out: a second boom would be heard as a second shot.
+    """
+    samples, zone = len(direct[0]), round(ECHO_SOURCE * rate)
+    bands = split(source, rate)
+    begin = pop_start(added(bands[1:]), rate)
+    turns = [20 * math.log10(max(loudest(ours[:pop + zone], rate), 1e-9) / max(loudest(theirs[:begin + zone], rate), 1e-9))
+             for ours, theirs in zip(direct[1:], bands[1:])]
+    middle = sorted(turns)[len(turns) // 2]
+    first, full = (round(at * rate) for at in JOIN)
+    out = [0.0] * samples
+    for theirs, turn in zip(bands[1:], turns):
+        gain = ratio(min(middle + MATCH, max(middle - MATCH, turn)) + settings.echo)
+        for i in range(first, min(len(theirs) - begin, samples - pop)):
+            rise = math.sin(math.pi / 2 * min(1.0, (i - first) / (full - first)))
+            out[pop + i] += theirs[begin + i] * gain * rise
+    return out
+
+
 def swell(levels: list[tuple[float, float]], top: float, pop: int, rate: int, samples: int) -> list[float]:
     """Gains from (s after the pop, dB) points, nothing before the first."""
     points = [(pop + round(at * rate), level) for at, level in levels]
@@ -197,17 +225,21 @@ def faded(x: list[float], rate: int) -> list[float]:
     return out
 
 
-def distant(near: list[float], rate: int, shape: Shape, settings: Settings, seed: str) -> list[float]:
-    """One distant version, as loud as asked, without the silence in front."""
+def distant(near: list[float], rate: int, shape: Shape, settings: Settings, seed: str,
+            source: list[float] | None = None) -> list[float]:
+    """One distant version, as loud as asked, without the silence in front. The echo comes from the source, if there is one."""
     echoing = settings.echo > NO_ECHO
-    seconds = settings.length or max(len(near) / rate, shape.echo[-1][0] if echoing else SHORTEST)
+    last_echo = len(source) / rate if source else shape.echo[-1][0]
+    seconds = settings.length or max(len(near) / rate, last_echo if echoing else SHORTEST)
     samples = round(seconds * rate)
     x = (near + [0.0] * samples)[:samples]
     bands = split(x, rate)
     start = pop_start(added(bands[1:]), rate)
     direct = dulled(bands, shape, settings, start, rate)
     out = added(direct)
-    if echoing:
+    if echoing and source:
+        out = added([out, real_echo(direct, source, settings, start, rate)])
+    elif echoing:
         out = added([out, echo(direct, shape, settings, start, rate, random.Random(seed))])
     out = faded(out, rate)
     gain = ratio(loudness(near, rate) + settings.level - loudness(out, rate))
@@ -246,20 +278,35 @@ def parse_settings(words: list[str], default: Settings) -> Settings:
     return settings
 
 
-def make(path: Path, out: Path, tier: str, shape: Shape, settings: Settings) -> str:
-    """Write one version and say what it is."""
+def read_shot(path: Path) -> tuple[list[float], int]:
+    """The sound without the silence in front, and its sample rate."""
     sound = read_sound(path)
-    near = mono_values(sound)
-    if not any(near):
+    x = mono_values(sound)
+    if not any(x):
         raise SoundError('is silent')
-    x = distant(without_lead(near, sound.rate), sound.rate, shape, settings, path.stem + tier)
+    return without_lead(x, sound.rate), sound.rate
+
+
+def read_echo(path: Path) -> tuple[list[float], int]:
+    source, rate = read_shot(path)
+    if len(source) < SHORTEST * rate:
+        raise SoundError(f'is shorter than {SHORTEST:g} s, too short to hold an echo')
+    return source, rate
+
+
+def make(path: Path, out: Path, tier: str, shape: Shape, settings: Settings, source: tuple[list[float], int] | None) -> str:
+    """Write one version and say what it is."""
+    near, rate = read_shot(path)
+    if source and source[1] != rate:
+        raise SoundError(f'is at {rate} Hz and the echo recording at {source[1]} Hz: convert one of them')
+    x = distant(near, rate, shape, settings, path.stem + tier, source[0] if source else None)
     peak, turned = max(map(abs, x)), ''
     if peak > CEILING:
         x = [v * CEILING / peak for v in x]
         turned = f'; turned down {20 * math.log10(peak / CEILING):.1f} dB to keep its peak whole, so raise its cue\'s Volume'
     target = out / f'{path.stem}_{tier}.wav'
-    write_sound(target, x, sound.rate, settings.silence)
-    return f'{target}: {len(x) / sound.rate:.2f} s after {settings.silence:g} s of silence, {settings.level:+g} dB{turned}'
+    write_sound(target, x, rate, settings.silence)
+    return f'{target}: {len(x) / rate:.2f} s after {settings.silence:g} s of silence, {settings.level:+g} dB{turned}'
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -268,23 +315,31 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--out', type=Path, required=True, help='folder for the made sounds')
     parser.add_argument('--intermediate', nargs='*', default=[], metavar='name=number', help='settings of the middle version')
     parser.add_argument('--far', nargs='*', default=[], metavar='name=number', help='settings of the far version')
+    parser.add_argument('--echo-from', type=Path, metavar='real.wav', help='real recording of one shot whose echo to use')
     args = parser.parse_args(argv)
+    defaults = [INTERMEDIATE_DEFAULTS, FAR_DEFAULTS]
+    if args.echo_from:
+        defaults = [replace(default, echo=REAL_ECHO) for default in defaults]
     try:
-        tiers = [('intermediate', INTERMEDIATE, parse_settings(args.intermediate, INTERMEDIATE_DEFAULTS)),
-                 ('far', FAR, parse_settings(args.far, FAR_DEFAULTS))]
+        tiers = [('intermediate', INTERMEDIATE, parse_settings(args.intermediate, defaults[0])),
+                 ('far', FAR, parse_settings(args.far, defaults[1]))]
     except ValueError as error:
         parser.error(str(error))
     if len({path.stem for path in args.near}) < len(args.near):
         parser.error('two near sounds have the same name')
     made = {(args.out / f'{path.stem}_{tier}.wav').resolve() for path in args.near for tier, _, _ in tiers}
-    if made & {path.resolve() for path in args.near}:
-        parser.error('a made sound would replace a near one: choose another --out')
+    if made & {path.resolve() for path in [*args.near, *([args.echo_from] if args.echo_from else [])]}:
+        parser.error('a made sound would replace a near one or the echo recording: choose another --out')
+    try:
+        source = read_echo(args.echo_from) if args.echo_from else None
+    except (SoundError, OSError) as error:
+        parser.error(f'{args.echo_from}: {error}')
     args.out.mkdir(parents=True, exist_ok=True)
     failed = False
     for path in args.near:
         try:
             for tier, shape, settings in tiers:
-                print(make(path, args.out, tier, shape, settings))
+                print(make(path, args.out, tier, shape, settings, source))
         except (SoundError, OSError) as error:
             print(f'{path}: {error}', file=sys.stderr)
             failed = True

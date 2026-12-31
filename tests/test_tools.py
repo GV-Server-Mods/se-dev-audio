@@ -337,6 +337,53 @@ class DistantSounds(unittest.TestCase):
             return abs(sum(a * b for a, b in zip(echo, echo[delay:]))) / sum(v * v for v in echo)
         self.assertLess(max(repeat(delay) for delay in range(gap - 2, gap + 3)), 0.1)
 
+    def real_shot(self, rate: int = 22050) -> Path:
+        """A pop, a gap, and noise that comes back at 0.6 s for 0.2 s, with a second boom under it."""
+        noise = random.Random(5)
+        x = [0.0] * round(1.2 * rate)
+        for i in range(rate // 50):
+            x[i] = noise.uniform(-.8, .8)
+        for i in range(round(.6 * rate), round(.8 * rate)):
+            x[i] = noise.uniform(-.2, .2) + .5 * math.sin(2 * math.pi * 40 * i / rate)
+        path = self.folder / f'real_{rate}.wav'
+        distant_sounds.write_sound(path, x, rate, 0)
+        return path
+
+    def test_echo_comes_from_a_real_recording(self):
+        rate, near = 22050, check_sounds.mono_values(check_sounds.read_sound(self.near))
+        source = check_sounds.mono_values(check_sounds.read_sound(self.real_shot()))
+        settings = distant_sounds.Settings(length=1.2)
+        direct = distant_sounds.split((near + [0.0] * rate)[:round(1.2 * rate)], rate)
+        added = {db: distant_sounds.real_echo(direct, source, distant_sounds.replace(settings, echo=db), 0, rate) for db in (0, -9)}
+
+        def level(x: list[float], start: float, end: float) -> float:
+            return check_sounds.decibels(sum(v * v for v in x[round(start * rate):round(end * rate)]) + 1e-12)
+        self.assertFalse(any(added[0][:round(.08 * rate)]), 'the pop of the recording must stay out')
+        self.assertGreater(level(added[0], .6, .8), level(added[0], .25, .55) + 30)
+        self.assertAlmostEqual(level(added[0], .6, .8) - level(added[-9], .6, .8), 9, places=3)
+        boom = distant_sounds.split(added[0], rate)[0]
+        self.assertLess(level(boom, .62, .78), level(added[0], .62, .78) - 10, 'the boom of the recording must stay out')
+
+    def test_echo_recording_turns_echo_on_for_both(self):
+        self.run_tool('--intermediate', 'length=1.2', '--far', 'length=1.2', 'echo=-60')
+        plain = self.highs('intermediate', .6, .8), self.highs('far', .6, .8)
+        code, out = self.run_tool('--echo-from', str(self.real_shot()), '--intermediate', 'length=1.2', '--far', 'length=1.2')
+        self.assertEqual(code, 0, out)
+        self.assertGreater(self.highs('intermediate', .6, .8), plain[0] + 10)
+        self.assertGreater(self.highs('far', .6, .8), plain[1] + 10)
+
+    def test_bad_echo_recording_is_refused(self):
+        code, out = self.run_tool('--echo-from', str(self.real_shot(44100)))
+        self.assertEqual(code, 1)
+        self.assertIn('convert one of them', out)
+        short, silent = self.folder / 'short.wav', self.folder / 'silent.wav'
+        distant_sounds.write_sound(short, [.5] * 5000, 22050, 0)
+        distant_sounds.write_sound(silent, [0.0] * 22050, 22050, 0)
+        for path, message in ((short, 'too short'), (silent, 'is silent'), (self.folder / 'none.wav', 'none.wav')):
+            code, out = self.run_tool('--echo-from', str(path))
+            self.assertEqual(code, 2)
+            self.assertIn(message, out)
+
     def test_same_input_gives_the_same_file(self):
         self.run_tool('--intermediate', 'length=0.5', '--far', 'length=0.6')
         first = self.made('far').data
