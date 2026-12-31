@@ -19,7 +19,7 @@ For ship, aircraft and vehicle engines, thrusters, lifts, doors and other loopin
 
 - **The far version is a darker copy of a clean close recording:** tuned to the near loop's main note, highs rolled off from a few hundred Hz, blurred with echo, loudness evened. Recordings made far away tend to be noisy, and cleaning makes them worse. Keep some low rumble that slowly swells.
 - **In a script, cross over slowly on an S-curve,** level at the middle: about 200 to 900 m for a loud engine, wider for something fast. A cubed curve or a narrow change is heard as a switch.
-- **A plain cue can only switch,** or blend by distance if its owner updates the emitter (`references/game-sound.md`, "Distance"). Put a switch where the two sound most alike.
+- **A plain cue can't follow an engine out and back.** [HARD] A running loop changes version once, then stays on it until it stops or leaves its range, and a blend freezes where it began (`references/game-sound.md`, "Distant versions"). So give a plain engine cue one distant version and no `DistanceCrossfade`, and put the switch where the two sound most alike. Anything players fly past or circle needs a script.
 - **No travel delay inside a loop file.** The wait repeats at each restart and is wrong as the distance changes. Only a script can hold it.
 
 ## Pitch
@@ -45,7 +45,7 @@ For ship, aircraft and vehicle engines, thrusters, lifts, doors and other loopin
 
 A ship's own engine and thruster sounds come from its ship sound group, which also mutes a custom thruster: `references/game-systems.md`, "Ship sounds".
 
-[HARD] The game bends thrusters, reactors, rotors and wheels by itself (`references/game-sound.md`, "Changing a playing sound's pitch"). Script an engine only for what a cue can't do: a gradual near-to-far change on something the game doesn't update, sound that arrives late by distance, more than a fixed pitch, crowd sharing, hand-over between two objects. Tell the user what the script adds and costs, and get a yes first.
+[HARD] The game bends thrusters, reactors, rotors and wheels by itself (`references/game-sound.md`, "Changing a playing sound's pitch"). Script an engine only for what a cue can't do: a near-to-far change that is gradual or happens more than once, sound that arrives late by distance, more than a fixed pitch, crowd sharing, hand-over between two objects. Tell the user what the script adds and costs, and get a yes first.
 
 - Start a sound on "due or overdue", never on "due this very tick": a skipped tick leaves it silent.
 - A rhythm that sounds wrong in game is often the trigger, not the sound: check how the weapon or block fires before changing files.

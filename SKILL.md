@@ -52,7 +52,7 @@ A mod's sound is a file (`.xwm` or `.wav`) and an audio definition in an `.sbc`,
 - **Every `.xwm` of one sample rate needs the same bitrate,** or it can play as silence and take other cues with it. [HARD]
 - **`Volume` above 1 needs `VolumeVariation` left out,** or it is cut to 1. [HARD]
 - **A sound past the 128th of its format is not played at all,** and nothing says so. [HARD]
-- **Near or far is chosen as the sound starts;** a one-shot never changes over. [HARD]
+- **Near or far is chosen as the sound starts;** a one-shot never changes over, a loop once per start at most. [HARD]
 - **A thruster copied from the game's is muted by the ship's own sounds,** and the game has no reverb, no ducking and no priority. [HARD]
 - **Two copies of one recording a few milliseconds apart sound hollow.** [SOFT]
 - **Another mod's sound needs its author's yes,** and a sound library's terms may forbid shipping its files in a mod. Every subscriber can open them.
