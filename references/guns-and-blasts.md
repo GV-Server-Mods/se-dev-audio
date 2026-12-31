@@ -31,30 +31,34 @@ Sizes here: **light** = rifles to small autocannons, **medium** = large autocann
 
 ## Distant shots
 
-- **Make them from the gun's own near shot:** a band of it (about 30 to 900 Hz for heavy guns, up to 1,500 Hz for light ones), a longer decay and an echo of its own, 6 to 9 dB softer. So near and far match, and all distant guns sound like one world. Real distant recordings mostly clash with the near ones, and some carry mechanical noise in the tail.
+- **Make them from the gun's own near shot and a real far recording,** 6 to 12 dB softer than the near one: the shot keeps near and far one gun, the recording brings what distance does. `scripts/distant_sounds.py` does it, see "Middle and far versions of a single shot" below. For a loop, a band of the near shot (about 30 to 900 Hz for heavy guns, up to 1,500 Hz for light ones) with a longer decay served.
 - **A single-shot gun's distant sound may come late:** about 1 s of silence at the front of the file feels right in a large, realistic battle, even though one fixed wait can't match every distance. It holds a place while silent.
 - **All distant guns sound alike or muffled?** See `references/sound-design.md`, "Distance" and "Where the sources disagree with this skill".
 - **A loop's distant sound comes with the flash.** With a delay every burst sounds a second short.
 - **Switch without a blend** when the far file is delayed: a blend plays a second burst.
 - **A middle version is possible,** with more of the highs than the far one: list two distant versions (`references/game-sound.md`, "Distant versions"). It costs no more places. Compare near, middle and far with near and far by ear before making it for every gun.
-- **`python <skill>/scripts/distant_sounds.py shot.wav --out made` makes both** from the near sound; `--help` explains its settings (highs, pop, tail, echo, length, level, silence) and `--echo-from`. A prototype, built on the measurements below. The intermediate default, the pop raised 6 dB and no computed echo, is what a listener picked for one heavy gun; the far default has no verdict yet.
-- **What real middle-range recordings keep,** measured on one cannon and one mortar recorded close and farther off:
-  - the pop: against the boom, the first 50 ms loses up to 6 dB between 250 Hz and 4 kHz, and 6 to 10 dB above;
-  - a gap behind it: until 0.3 s the hiss loses 3 to 15 dB, most at the top, and on the cannon about 20 dB after that;
-  - echoes of the pop in that gap: smeared groups 0.1 to 0.4 s behind it, 7 to 14 dB under it, and a faint one near 1 s.
-
-  One filter over the whole sound dulls the pop, leaves the hiss and adds no echo. A howitzer recorded from afar has a duller pop and one broad echo at 1.1 to 1.3 s.
-- **Echo the highs, not the boom:** a second boom is heard as another barrel.
-- **Make that echo from dense noise in one smooth swell,** never from copies of the pop. A listener heard copies as a metallic rattle: each repeats the spacing of the hits inside the pop (a ring at 8 to 16 ms), and copies in groups 80 ms apart pulse. On that heavy gun the listener found the computed echo unnatural at every amount.
-- **Or lay the echo of a real recording behind the gun's own pop:** `--echo-from real.wav` in `scripts/distant_sounds.py`. No listener has judged it yet. What measuring six recordings showed:
-  - Pick one shot in open country with a clear pop, then a smooth swell or roll and nothing else. Echoes in several bounces pulse behind another gun, and quick slaps right after the pop add grain.
-  - Take only what follows its bang, from 0.08 to 0.25 s after the pop, and only above 250 Hz: earlier brings a second bang, lower a second boom.
-  - At the recording's own strength the echo is far stronger than on a computed version; start near `echo=-9`.
 - **[HARD] With WeaponCore** (citations at commit `6e01748`, under `Data/Scripts/CoreSystems/`):
   - **Shots and hits choose their version each time** (`AudioVisual/AvShot.cs:995-1021`, `:1045-1065`). A firing loop chooses once a burst, and its `End` wave chooses again as the burst stops (`EntityComp/Parts/Weapon/WeaponAv.cs:481-487`, `:530-541`), so make the versions' `End` waves fit each other's loops.
   - **The near cue's `MaxDistance` limits every version** of a hit, burst, flight or per-shot firing sound: give it the full range of the farthest. For hits on ground, players, shields or water it is still the plain `HitSound` cue's that counts. The distant cues' own are never read (`Definitions/SerializedConfigs/AmmoConstants.cs:1440-1467`). The game's own cues with near ranges of 200 to 300 m are therefore cut off there.
   - **For a per-shot `FiringSound` it is read only if the cue is named `Arc` plus the name in the weapon;** otherwise the ammo's longest `MaxTrajectory` is the limit (`Definitions/CoreSystems.cs:709-764`).
 - **Where to switch:** start at about a third of the distance the shot is heard to, nearer for light guns than for heavy ones. Set both from the ranges your mod is played at.
+
+## Middle and far versions of a single shot
+
+[SOFT] Learned over several listening rounds on one heavy gun, plus measurements of real recordings: a starting point to check by ear.
+
+`python <skill>/scripts/distant_sounds.py shot.wav --out made --echo-from echo.wav --far-from far.wav` makes both versions from the near sound and two real recordings that you supply. `--help` has the settings. Its defaults are what the listener picked.
+
+- **The two recordings decide the result, so let the listener pick them first,** untouched and equally loud. Rounds spent on far versions built from measurements alone all failed; five untouched far recordings settled it in one.
+- **Check every donor for voices and other noises, over its whole length.** The quiet tail hides them until it is turned up: one gave a listener people talking behind the shot. Look for calls, birds, wind, clicks, second shots and spoken announcements, by ear with the tail turned up or in a spectrogram with the fade evened out, where a voice is a stack of evenly spaced, bending lines. End the cut before the noise, or replace what follows with pieces of the same recording's clean echo at its own falling level.
+- **Echo: real, not computed.** The listener heard copies of the pop as a metallic rattle, since each repeats the spacing of the hits inside the pop, and dense shaped noise as unnatural at every amount. The echo of a real recording was picked.
+  - Pick a shot in open country with a clear pop, then a smooth swell or roll and nothing else. Echoes in several bounces pulse behind another gun, and quick slaps right after the pop add grain.
+  - Take only what follows its bang, from 0.08 to 0.25 s after the pop, and only above 250 Hz: earlier brings a second bang, lower a second boom, which is heard as another barrel.
+  - At the recording's own strength it is too much behind another gun. The pick was `echo=-9`.
+- **Middle: a crisp pop, duller hiss, real echo.** Close and middle recordings of the same guns show it: the first 50 ms loses up to 6 dB between 250 Hz and 4 kHz against the boom, the hiss behind it 3 to 15 dB. The pick has the pop raised another 6 dB.
+- **Far: colour alone isn't distance.** Cutting the highs while keeping the lows was heard as muffled, then muddy and rumbly. A hard bass punch was too much. What worked is a soft start, full but soft bass, restrained highs in the echo and a long tail, all taken from one real far recording band by band over time.
+- **One far recording makes every gun it shapes sound like the same gun.** Two guns of 88 and 203 mm measured as alike afterwards as two shots of one gun. Set `bass` by size, and use another recording for each size class.
+- **The near sound must ring for about a second:** the far version turns its fading tail up by at most 24 dB, and a tail that is gone can't be turned up.
 
 ## Explosions
 

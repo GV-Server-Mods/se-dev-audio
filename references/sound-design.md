@@ -65,6 +65,6 @@ The skill's rule stands, since a listener settled it; offer the other way when t
 | :--- | :--- |
 | A heavy gun holds its blast 0.2 to 0.6 s before it falls 10 dB (`references/guns-and-blasts.md`, "Shots") | Halo Infinite cut the time at full level sharply, to keep a big fight clear. Both agree on a long ring that falls. For fast or numerous guns, go shorter. |
 | Heavy compression, limiting and distortion make a blast flat (`references/making-sounds.md`, "Building from layers") | [Some gun designers](https://designingsound.org/2010/04/chuck-russom-special-gun-sound-design/) do it on purpose, for power; Halo Infinite moved away from it. Try it on one layer, never on the whole sound first. |
-| Far shots: a band of 30 to 900 or 1,500 Hz, 6 to 9 dB softer (`references/guns-and-blasts.md`, "Distant shots") | Darker than air alone makes it within a kilometre or two: a choice of style. If far guns sound muffled or all alike, open the filter or keep each gun's own band. |
+| Far loops: a band of 30 to 900 or 1,500 Hz of the near shot (`references/guns-and-blasts.md`, "Distant shots") | Darker than air alone makes it within a kilometre or two: a choice of style. If far guns sound muffled or all alike, open the filter or keep each gun's own band. |
 | One fixed second of silence before a far shot | Right near 340 m only, by the speed of sound. |
 | Synthetic layers sound fake | True for realistic sounds. Invented weapons use them everywhere, over a real one. |
