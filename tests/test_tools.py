@@ -229,7 +229,41 @@ class CheckSounds(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn('gone.wav is not in the mod', out)
         self.assertIn('Elsewhere is not in the mod', out)
-        self.assertIn('2 note(s)', out)
+        self.assertIn('its own list of distant sounds is not read', out)
+        self.assertIn('3 note(s)', out)
+
+    def tiers(self, *entries: str, reach: int = 3000, fields: str = '', **ranges: int) -> tuple[int, str]:
+        wave = r'<Start>Audio\a.wav</Start>'
+        listed = ''.join(f'<DistantSound {entry} />' for entry in entries)
+        near = self.cue(wave, f'<MaxDistance>{reach}</MaxDistance>{fields}<DistantSounds>{listed}</DistantSounds>')
+        cues = [self.cue(wave, f'<MaxDistance>{ranges.get(name, 3000)}</MaxDistance>', name) for name in ('Middle', 'Far')]
+        return self.run_mod({'Audio/a.wav': pcm()}, near + ''.join(cues))
+
+    def test_tiers_nearest_first_pass(self):
+        for middle in ('', 'DistanceCrossfade="200" '):
+            code, out = self.tiers(middle + 'Distance="300" Sound="Middle"', 'Distance="900" Sound="Far"')
+            self.assertEqual(code, 0, out)
+            self.assertIn('0 note(s)', out)
+
+    def test_tier_faults(self):
+        middle, far = 'Distance="300" Sound="Middle"', 'Distance="900" Sound="Far"'
+        code, out = self.tiers(far, middle)
+        self.assertEqual(code, 1)
+        self.assertIn('write the nearest first', out)
+        code, out = self.tiers(middle, far, Far=800)
+        self.assertEqual(code, 1)
+        self.assertIn('Far begins at 900 m but is heard only to 800 m', out)
+        code, out = self.tiers(middle, far, reach=600)
+        self.assertEqual(code, 0, out)
+        self.assertIn('is heard to 600 m, but Far begins at 900 m', out)
+        self.assertNotIn('but Middle begins', out)
+
+    def test_blend_faults(self):
+        code, out = self.tiers('Distance="300" Sound="Middle"', 'DistanceCrossfade="100" Distance="900" Sound="Far"')
+        self.assertEqual(code, 0, out)
+        self.assertIn('Middle is never heard alone', out)
+        _, out = self.tiers('DistanceCrossfade="200" Distance="300" Sound="Middle"', fields='<Loopable>true</Loopable>')
+        self.assertIn('a loop with DistanceCrossfade', out)
 
     def test_loudness_of_a_known_tone(self):
         """A full-scale 997 Hz sine reads -3.01 LUFS, which leaves out the standard's -0.691 dB: -2.32 here."""
@@ -415,6 +449,36 @@ class DistantSounds(unittest.TestCase):
         self.assertAlmostEqual(level(added[0], .6, .8) - level(added[-9], .6, .8), 9, places=3)
         boom = distant_sounds.split(added[0], rate)[0]
         self.assertLess(level(boom, .62, .78), level(added[0], .62, .78) - 10, 'the boom of the recording must stay out')
+
+    def test_own_grain_keeps_level_and_colour_only(self):
+        rate, noise = 22050, random.Random(7)
+        x = [noise.gauss(0, 1) * math.exp(-3 * i / rate) for i in range(rate)]
+        made = [distant_sounds.regrained(x, rate, random.Random(seed)) for seed in (1, 2)]
+        for low, high in zip(range(0, rate, rate // 5), range(rate // 5, rate + 1, rate // 5)):
+            for ours, theirs in zip(distant_sounds.split(x, rate)[2:], distant_sounds.split(made[0], rate)[2:]):
+                power = [check_sounds.decibels(sum(v * v for v in band[low:high])) for band in (ours, theirs)]
+                self.assertAlmostEqual(*power, delta=2)
+        for a, b in ((x, made[0]), (made[0], made[1])):
+            alike = sum(v * w for v, w in zip(a, b)) / math.sqrt(sum(v * v for v in a) * sum(v * v for v in b))
+            self.assertLess(abs(alike), .1)
+        kept = distant_sounds.own_grain(x, 2000, rate, random.Random(1))
+        self.assertEqual((kept[:2000], len(kept)), (x[:2000], len(x)))
+
+    def test_own_grain_leaves_the_first_sound_alone(self):
+        second = self.folder / 'second.wav'
+        second.write_bytes(shot())
+        echo = '--echo-from', str(self.real_shot()), '--intermediate', 'length=1.2'
+        made = {}
+        for words in ((), ('--own-grain',)):
+            code, out = self.run_tool(*echo, *words, near=(str(second),))
+            self.assertEqual(code, 0, out)
+            made[words] = [(self.folder / 'made' / f'{name}_intermediate.wav').read_bytes() for name in ('shot', 'second')]
+        self.assertEqual(made[()][0], made[()][1])
+        self.assertEqual(made[()][0], made['--own-grain',][0])
+        self.assertNotEqual(made[()][1], made['--own-grain',][1])
+        code, out = self.run_tool(*echo, '--own-grain')
+        self.assertEqual(code, 2)
+        self.assertIn('two or more near sounds', out)
 
     def test_echo_recording_turns_echo_on(self):
         self.run_tool('--intermediate', 'length=1.2')

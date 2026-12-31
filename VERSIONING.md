@@ -1,6 +1,6 @@
 # Versioning
 
-Semantic Versioning (`MAJOR.MINOR.PATCH`). Record each release in the changelog below and in `pyproject.toml`, and tag it `vX.Y.Z`. Versions below 1.0.0 are drafts under review and get no tag.
+Semantic Versioning (`MAJOR.MINOR.PATCH`). Record each release in the changelog below and in `pyproject.toml`, and tag it `vX.Y.Z`. Versions below 1.0.0 are drafts and get no tag.
 
 ## When to bump
 
@@ -16,6 +16,7 @@ Semantic Versioning (`MAJOR.MINOR.PATCH`). Record each release in the changelog 
 
 ## Changelog
 
+- **0.9.0** (2026-12-30): first public version. New: distant versions for a whole set of guns, with starting values by size, and how to test the distances in game (`references/guns-and-blasts.md`); `distant_sounds.py --own-grain`, so that variants don't sound hollow together; `check_sounds.py` checks near, middle and far versions. Corrected: the second sound of a blend is cut off when its emitter plays again, and what that means for a fast gun with WeaponCore.
 - **0.8.0** (2026-12-30): `scripts/distant_sounds.py` makes the versions a listener picked. New `--far-from far.wav` shapes the far version after a real far recording, with settings `bass` and `join`; without it no far version is made, and the filtered one is gone. Nothing computes an echo unless `echo=` asks for it without a recording. Recordings may have another sample rate. The default levels are -5 and -11 dB, and `length` is now the most, not the exact length. Lessons on real echo, far recordings and checking them: `references/guns-and-blasts.md`, "Middle and far versions of a single shot". Corrected: computed echo is no longer advised.
 - **0.7.0** (2026-12-30): `scripts/distant_sounds.py --echo-from real.wav` takes the echo from a real recording the user supplies; without it nothing changes.
 - **0.6.0** (2026-12-30): the intermediate default of `scripts/distant_sounds.py` is a listener's pick: the pop raised 6 dB, no computed echo (`echo=0` turns it on).

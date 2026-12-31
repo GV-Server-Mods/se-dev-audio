@@ -2,7 +2,7 @@
 
 The se-dev-audio agent skill: making, wiring and reviewing sounds for any Space Engineers 1 mod.
 
-This repo is local only (no remote) and not installed in any agent skill folder until the owner has reviewed it. Don't push it, publish it or add it to a sync script before they say so.
+This repo is public. Before a push, check that no name, local path or audio file went into a commit.
 
 ## Agent skills
 

@@ -13,6 +13,11 @@ its echo follows. Check them for voices, birds, wind and second shots before use
                its colour, start and fall, band by band over time, then hands over to its real tail, and our own tail stays
                under it and may outlast it. Without it no far version is made: a filter alone sounds muddy.
 
+Variants of one sound that can play at the same time must not end in the same echo, or they sound hollow together:
+  --own-grain  every near sound but the first gets the recorded echo with a fine grain of its own. Loudness and colour stay as
+               recorded at every moment. Measured, not yet judged by ear: compare it with the plain echo first. For the far
+               versions, run the tool once for each variant with another shot of the same far recording.
+
 Settings, after --intermediate or --far as name=number. The defaults are the versions a listener picked for one heavy gun, but bass=0:
   highs    dB on everything of our shot above 250 Hz: down is duller, up is clearer
   length   s at most, without the silence; 0 is until the last sound ends
@@ -33,6 +38,7 @@ Reads PCM or float .wav, first channel (decode an .xwm first: xWMAEncode in.xwm 
 sound's sample rate. Never overwrites its input. Needs only Python 3.10 or later; allow about half a minute for each near sound.
 """
 import argparse
+import cmath
 import math
 import random
 import sys
@@ -40,6 +46,7 @@ import wave
 from array import array
 from collections.abc import Callable
 from dataclasses import dataclass, fields, replace
+from functools import cache
 from itertools import accumulate
 from operator import mul
 from pathlib import Path
@@ -57,6 +64,8 @@ ECHO_CAP = -6  # dB against the pop: nearer than that an echo is heard as a seco
 ECHO_DULLS = (0, 0, -1, -2, -6, -14, -26)  # dB a second, for each band
 JOIN = (0.08, 0.25)  # s after the pop: a real echo fades in here, once the source's own bang is over
 MATCH = 9.0  # dB, the most one band of a real echo is turned to suit the colour of our pop
+GRAIN = 0.05  # s, about: longer smears the course of the echo, shorter its colour
+GRAIN_RISE = 0.01  # s
 REAL_ECHO = -9.0  # dB, the default once there is a source
 
 FAR_EDGES = (45, 90, 180, 350, 700, 1400, 2800, 5600)  # Hz, between the nine bands of the far version
@@ -105,7 +114,7 @@ class FarSettings:
 
 AnySettings = TypeVar('AnySettings', Settings, FarSettings)
 LowPass = Callable[[list[float], float, int], list[float]]
-Render = Callable[[list[float], int, str], list[float]]
+Render = Callable[[list[float], int, str, bool], list[float]]
 
 
 @dataclass(frozen=True)
@@ -233,7 +242,47 @@ def echo(direct: list[list[float]], shape: Shape, settings: Settings, pop: int, 
     return added(out)
 
 
-def real_echo(direct: list[list[float]], source: list[float], settings: Settings, pop: int, rate: int) -> list[float]:
+@cache
+def turns_of(size: int) -> list[complex]:
+    return [cmath.exp(-2j * math.pi * k / size) for k in range(size // 2)]
+
+
+def fourier(x: list[complex]) -> list[complex]:
+    """The discrete Fourier transform of a power of two of values."""
+    if len(x) == 1:
+        return x
+    even = fourier(x[::2])
+    odd = [v * w for v, w in zip(fourier(x[1::2]), turns_of(len(x)))]
+    return [a + b for a, b in zip(even, odd)] + [a - b for a, b in zip(even, odd)]
+
+
+def regrained(x: list[float], rate: int, rng: random.Random) -> list[float]:
+    """The same loudness and colour at every moment, with random phases."""
+    size = 2 ** round(math.log2(GRAIN * rate))
+    window = [math.sin(math.pi * (i + .5) / size) for i in range(size)]
+    held = [0.0] * size + x + [0.0] * 2 * size
+    out = [0.0] * len(held)
+    for start in range(0, len(x) + size, size // 4):
+        sizes = map(abs, fourier([v * w for v, w in zip(held[start:start + size], window)])[1:size // 2])
+        half = [cmath.rect(v, rng.uniform(0, 2 * math.pi)) for v in sizes]
+        mirrored = [v.conjugate() for v in reversed(half)]
+        for i, (v, w) in enumerate(zip(fourier([0j, *half, 0j, *mirrored]), window), start):
+            out[i] += v.real * w / size
+    return out[size:size + len(x)]
+
+
+def own_grain(source: list[float], after: int, rate: int, rng: random.Random) -> list[float]:
+    """A recording whose echo, from `after` on, has a grain of its own. The shot stays: the echo is measured by it."""
+    rise = round(GRAIN_RISE * rate)
+    out = source[:after]
+    for i, (old, new) in enumerate(zip(source[after:], regrained(source[after:], rate, rng))):
+        part = min(1.0, i / rise)
+        out.append(old * (1 - part) + new * part)
+    return out
+
+
+def real_echo(direct: list[list[float]], source: list[float], settings: Settings, pop: int, rate: int,
+              grain: random.Random | None = None) -> list[float]:
     """What follows the pop in a real recording, laid behind ours. Each band sits under our pop as it sat under its own.
 
     The lowest band is left out: a second boom would be heard as a second shot.
@@ -241,6 +290,8 @@ def real_echo(direct: list[list[float]], source: list[float], settings: Settings
     samples, zone = len(direct[0]), round(ECHO_SOURCE * rate)
     bands = split(source, rate)
     begin = pop_start(added(bands[1:]), rate)
+    if grain:
+        bands = split(own_grain(source, begin + zone, rate, grain), rate)
     turns = [20 * math.log10(max(loudest(ours[:pop + zone], rate), 1e-9) / max(loudest(theirs[:begin + zone], rate), 1e-9))
              for ours, theirs in zip(direct[1:], bands[1:])]
     middle = sorted(turns)[len(turns) // 2]
@@ -275,7 +326,8 @@ def at_loudness(x: list[float], rate: int, level: float) -> list[float]:
     return [v * gain for v in x]
 
 
-def intermediate(near: list[float], rate: int, settings: Settings, seed: str, source: list[float] | None = None) -> list[float]:
+def intermediate(near: list[float], rate: int, settings: Settings, seed: str, source: list[float] | None = None,
+                 grained: bool = False) -> list[float]:
     """The middle version, without the silence in front. The echo comes from the source, if there is one."""
     echoing = settings.echo > NO_ECHO
     last_echo = len(source) / rate if source else INTERMEDIATE.echo[-1][0]
@@ -286,7 +338,7 @@ def intermediate(near: list[float], rate: int, settings: Settings, seed: str, so
     direct = dulled(bands, INTERMEDIATE, settings, start, rate)
     out = added(direct)
     if echoing and source:
-        out = added([out, real_echo(direct, source, settings, start, rate)])
+        out = added([out, real_echo(direct, source, settings, start, rate, random.Random(seed) if grained else None)])
     elif echoing:
         out = added([out, echo(direct, INTERMEDIATE, settings, start, rate, random.Random(seed))])
     return at_loudness(faded(out, rate), rate, loudness(near, rate) + settings.level)
@@ -493,10 +545,10 @@ class Tier:
     render: Render
 
 
-def make(path: Path, out: Path, tier: Tier) -> str:
+def make(path: Path, out: Path, tier: Tier, first: bool) -> str:
     """Write one version and say what it is."""
     near, rate = read_shot(path)
-    x = tier.render(near, rate, path.stem + tier.name)
+    x = tier.render(near, rate, path.stem + tier.name, first)
     peak, note = max(map(abs, x)), ''
     if peak > CEILING:
         x = [v * CEILING / peak for v in x]
@@ -520,6 +572,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--out', type=Path, required=True, help='folder for the made sounds')
     parser.add_argument('--echo-from', type=Path, metavar='echo.wav', help='real recording of one shot whose echo to use')
     parser.add_argument('--far-from', type=Path, metavar='far.wav', help='real recording of one far shot to shape the far version by')
+    parser.add_argument('--own-grain', action='store_true', help='every near sound but the first gets an echo grain of its own')
     parser.add_argument('--intermediate', nargs='*', default=[], metavar='name=number', help='settings of the middle version')
     parser.add_argument('--far', nargs='*', default=[], metavar='name=number', help='settings of the far version')
     args = parser.parse_args(argv)
@@ -530,15 +583,18 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(str(error))
     if args.far and not args.far_from:
         parser.error('--far needs --far-from: a real far recording')
+    if args.own_grain and (not args.echo_from or len(args.near) < 2):
+        parser.error('--own-grain needs --echo-from and two or more near sounds')
     if len({path.stem for path in args.near}) < len(args.near):
         parser.error('two near sounds have the same name')
     made = {(args.out / f'{path.stem}_{tier}.wav').resolve() for path in args.near for tier in ('intermediate', 'far')}
     if made & {path.resolve() for path in [*args.near, args.echo_from, args.far_from] if path}:
         parser.error('a made sound would replace a near one or a recording: choose another --out')
     source, real = donor(args.echo_from, SHORTEST, parser), donor(args.far_from, SHORTEST_FAR, parser)
-    tiers = [Tier('intermediate', middle, lambda x, rate, seed: intermediate(x, rate, middle, seed, source.at(rate) if source else None))]
+    tiers = [Tier('intermediate', middle, lambda x, rate, seed, first: intermediate(
+        x, rate, middle, seed, source.at(rate) if source else None, args.own_grain and not first))]
     if real:
-        tiers.append(Tier('far', distant, lambda x, rate, seed: far(x, rate, distant, real.at(rate))))
+        tiers.append(Tier('far', distant, lambda x, rate, seed, first: far(x, rate, distant, real.at(rate))))
     else:
         print('No far version: it needs --far-from, a real recording from far away.', file=sys.stderr)
     if middle.echo <= NO_ECHO:
@@ -546,9 +602,10 @@ def main(argv: list[str] | None = None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     failed = False
     for path in args.near:
+        first = path == args.near[0]
         try:
             for tier in tiers:
-                print(make(path, args.out, tier))
+                print(make(path, args.out, tier, first))
         except (SoundError, OSError) as error:
             print(f'{path}: {error}', file=sys.stderr)
             failed = True

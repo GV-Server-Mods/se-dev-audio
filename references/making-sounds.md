@@ -34,6 +34,7 @@ Only when whole recordings sound too small. After two failed rounds of layers, s
 Two near-identical waveforms a few milliseconds apart cancel some notes and double others: a hollow, sweeping sound. It comes from two emitters with the same file, two layers from one recording, two variants that share a part, or two microphones mixed.
 
 - Never let two sounds that can overlap hold the same recording. Near-copies in one variant set need different source takes.
+- Two long tails need different fine detail, not a shifted copy (`references/guns-and-blasts.md`, "Doing it for a whole set of guns").
 - Share one bass (below about 200 to 300 Hz) between two sources that always start together: two basses comb however different the sources are.
 - Point all first thumps the same way (same polarity), or two in the same instant cancel.
 - **Measure it:** sum the two at offsets of 17, 33 and 50 ms (1 to 3 game ticks) and at the offsets that really occur, then compare each sixth-octave band with the sum of two unrelated takes at the same levels. Up to about 2.5 dB off passed the ear, 4 dB did not.

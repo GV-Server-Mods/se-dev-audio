@@ -8,7 +8,9 @@ Reports, for files: Ogg or unknown data behind a .wav or .xwm ending, an ending 
 one format at different bitrates. For cues in the folder's .sbc files: a wave file that is not in the mod, more than
 one channel in a D3 wave, Start, Loop and End in different encodings, Loopable without a Loop wave (or the reverse),
 VolumeVariation with a Volume above 1, a cue name used twice, one file used as a Loop and as a Start or End, a stereo
-file in a D2 wave outside music, and a distant sound that is not in the mod.
+file in a D2 wave outside music, and a distant sound that is not in the mod. For near, middle and far versions: distant
+sounds not listed nearest first, one that can't be heard where it begins or that lies beyond the near sound's own range,
+a blend that begins before the version in front of it is reached, a blend on a loop, and a list the game never reads.
 "note" lines may be fine: a wave or distant sound can be the game's own. "problem" lines are not; any makes exit code 1.
 
 An .xwm shows the length it decodes to, padding included, so a loop's length can be held against its source.
@@ -64,6 +66,14 @@ class Wave:
 
 
 @dataclass
+class Tier:
+    """One DistantSound entry."""
+    sound: str
+    distance: float
+    blend_from: float  # m; the same as distance: a clean switch
+
+
+@dataclass
 class Cue:
     name: str
     source: str
@@ -72,7 +82,8 @@ class Cue:
     volume_variation: float
     loopable: bool
     waves: list[Wave]
-    distant: list[str]
+    distant: list[Tier]
+    range: float  # m in which it may start; 0 if the cue doesn't say
 
 
 @dataclass
@@ -251,13 +262,27 @@ def number_of(node: ET.Element, tag: str, default: float) -> float:
         return default
 
 
+def attribute(node: ET.Element, name: str, default: float) -> float:
+    try:
+        return float(node.get(name, default))
+    except ValueError:
+        return default
+
+
+def tier_from_xml(node: ET.Element) -> Tier:
+    distance = attribute(node, 'Distance', 50.0)
+    blend = attribute(node, 'DistanceCrossfade', -1.0)
+    return Tier(node.get('Sound') or node.get('sound') or '', distance, blend if 0 <= blend < distance else distance)
+
+
 def cue_from_xml(node: ET.Element, source: str) -> Cue:
     waves = [Wave(wave.get('Type') == 'D3', {part: text_of(wave, part) for part in PARTS if text_of(wave, part)})
              for wave in node.iterfind('Waves/Wave')]
-    distant = [d.get('Sound') or d.get('sound') or '' for d in node.iterfind('DistantSounds/DistantSound')]
+    distant = [tier_from_xml(d) for d in node.iterfind('DistantSounds/DistantSound')]
     return Cue(text_of(node, 'Id/SubtypeId'), source, text_of(node, 'Category') == 'Music',
                number_of(node, 'Volume', 1.0), number_of(node, 'VolumeVariation', 0.0),
-               text_of(node, 'Loopable').lower() == 'true', waves, [d for d in distant if d])
+               text_of(node, 'Loopable').lower() == 'true', waves, [d for d in distant if d.sound],
+               number_of(node, 'UpdateDistance', 0.0) or number_of(node, 'MaxDistance', 0.0))
 
 
 def read_cues(files: list[Path], report: Report) -> list[Cue]:
@@ -302,19 +327,46 @@ def check_roles(cues: list[Cue], report: Report) -> None:
                         for name, uses in sorted(roles.items()) if len(uses) > 1]
 
 
+def check_tiers(cue: Cue, by_name: dict[str, Cue], report: Report) -> None:
+    """The near, middle and far versions of one cue."""
+    for before, tier in zip(cue.distant, cue.distant[1:]):
+        if tier.distance < before.distance:
+            report.problems.append(f'{cue.name}: lists {tier.sound} ({tier.distance:g} m) after {before.sound} '
+                                   f'({before.distance:g} m); the game does not sort them, so write the nearest first')
+        elif tier.blend_from < before.distance:
+            report.notes.append(f'{cue.name}: the blend into {tier.sound} begins at {tier.blend_from:g} m, before '
+                                f'{before.sound} is reached at {before.distance:g} m, so {before.sound} is never heard alone')
+    if cue.loopable and any(tier.blend_from < tier.distance for tier in cue.distant):
+        report.notes.append(f'{cue.name}: a loop with DistanceCrossfade; its blend stays as it was when it began')
+    for tier in cue.distant:
+        if 0 < cue.range <= tier.distance:
+            report.notes.append(f'{cue.name}: is heard to {cue.range:g} m, but {tier.sound} begins at {tier.distance:g} m: '
+                                'a loop stops before it can change, and WeaponCore drops most sounds before it')
+        version = by_name.get(tier.sound)
+        if version is None:
+            continue
+        if 0 < version.range <= tier.distance:
+            report.problems.append(f'{cue.name}: {tier.sound} begins at {tier.distance:g} m but is heard only to '
+                                   f'{version.range:g} m')
+        if version.distant:
+            report.notes.append(f'{version.name}: plays as a distant sound of {cue.name}, where its own list of distant '
+                                'sounds is not read')
+
+
 def check_cues(cues: list[Cue], mod: Path, sounds: dict[Path, Sound], report: Report) -> None:
     names = Counter(cue.name for cue in cues)
     for name, count in names.items():
         if count > 1:
             report.problems.append(f'{name}: defined {count} times; one replaces the others')
-    known = {name.removeprefix(prefix) for name in names for prefix in ('', 'Arc', 'Real')}
+    by_name = {cue.name.removeprefix(prefix): cue for prefix in ('Real', 'Arc', '') for cue in cues}
     for cue in cues:
         if cue.volume > 1 and cue.volume_variation:
             report.problems.append(f'{cue.name}: VolumeVariation cuts its Volume of {cue.volume:g} down to 1')
         for wave in cue.waves:
             check_wave(cue, wave, mod, sounds, report)
-        report.notes += [f'{cue.name}: distant sound {d} is not in the mod; it must be one of the game\'s cues'
-                         for d in cue.distant if d not in known]
+        report.notes += [f'{cue.name}: distant sound {tier.sound} is not in the mod; it must be one of the game\'s cues'
+                         for tier in cue.distant if tier.sound not in by_name]
+        check_tiers(cue, by_name, report)
     check_roles(cues, report)
 
 
