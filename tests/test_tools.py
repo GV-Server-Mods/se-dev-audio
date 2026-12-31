@@ -287,12 +287,13 @@ class DistantSounds(unittest.TestCase):
         self.assertLess(max(abs(a - b) for a, b in zip(x, again)), 1e-9)
 
     def test_length_level_and_silence(self):
-        code, out = self.run_tool('--intermediate', 'length=1.5', 'level=-7', '--far', 'length=1', 'silence=0.5', 'level=-12')
+        code, out = self.run_tool('--echo-from', str(self.real_shot()), '--intermediate', 'length=1', 'level=-7',
+                                  '--far-from', str(self.far_shot()), '--far', 'length=2', 'silence=0.5', 'level=-12')
         self.assertEqual(code, 0, out)
         middle, far = self.made('intermediate'), self.made('far')
         self.assertEqual((middle.channels, middle.rate, middle.bits), (1, 22050, 16))
-        self.assertAlmostEqual(middle.seconds, 1.5, places=2)
-        self.assertAlmostEqual(far.seconds, 1.5, places=2)
+        self.assertAlmostEqual(middle.seconds, 1, places=2)
+        self.assertAlmostEqual(far.seconds, 2.5, places=2)
         self.assertFalse(any(check_sounds.mono_values(far)[:11000]))
         near = check_sounds.levels(check_sounds.read_sound(self.near))[1]
         self.assertAlmostEqual(check_sounds.levels(middle)[1], near - 7, delta=0.2)
@@ -306,23 +307,26 @@ class DistantSounds(unittest.TestCase):
         return check_sounds.decibels(sum(v * v for v in high) / sum(v * v for v in x))
 
     def test_settings_do_what_they_say(self):
-        self.run_tool('--intermediate', 'pop=0', 'length=0.6', '--far', 'echo=-60', 'length=0.6')
+        self.run_tool('--intermediate', 'pop=0', 'length=0.6')
         plain_pop, plain_gap = self.highs('intermediate', 0, .03), self.highs('intermediate', .15, .5)
-        self.assertLess(self.highs('far', 0, .03), plain_pop - 3)
-        self.run_tool('--intermediate', 'pop=6', 'length=0.6', '--far', 'length=0.5')
+        self.run_tool('--intermediate', 'pop=6', 'length=0.6')
         self.assertGreater(self.highs('intermediate', 0, .03), plain_pop + 4)
-        self.run_tool('--intermediate', 'pop=0', 'echo=0', 'length=0.6', '--far', 'length=0.5')
+        self.run_tool('--intermediate', 'pop=0', 'echo=0', 'length=0.6')
         self.assertGreater(self.highs('intermediate', .15, .5), plain_gap + 4)
-        self.run_tool('--intermediate', 'pop=0', 'tail=8', 'length=0.6', '--far', 'length=0.5')
+        self.run_tool('--intermediate', 'pop=0', 'tail=8', 'length=0.6')
         self.assertGreater(self.highs('intermediate', .15, .5), plain_gap + 5)
 
-    def test_intermediate_default_is_a_raised_pop_without_echo(self):
-        self.run_tool('--far', 'length=0.5')
+    def test_nothing_is_computed_without_real_recordings(self):
+        code, out = self.run_tool()
+        self.assertEqual(code, 0, out)
+        self.assertIn('needs --far-from', out)
+        self.assertIn('has no echo', out)
+        self.assertFalse((self.folder / 'made' / 'shot_far.wav').exists())
         default = self.made('intermediate')
         self.assertAlmostEqual(default.seconds, 0.8, places=2)
-        self.run_tool('--intermediate', 'pop=6', 'echo=-60', '--far', 'length=0.5')
+        self.run_tool('--intermediate', 'pop=6', 'echo=-60')
         self.assertEqual(default.data, self.made('intermediate').data)
-        self.run_tool('--intermediate', 'echo=0', '--far', 'length=0.5')
+        self.run_tool('--intermediate', 'echo=0')
         self.assertGreater(self.made('intermediate').seconds, 1.5)
 
     def test_echo_does_not_repeat_the_spacing_inside_the_pop(self):
@@ -349,6 +353,54 @@ class DistantSounds(unittest.TestCase):
         distant_sounds.write_sound(path, x, rate, 0)
         return path
 
+    def far_shot(self, seconds: float = 2.5, rate: int = 22050) -> Path:
+        """Dull noise that falls 20 dB a second, with a clear tone in its tail, after 0.2 s of faint hiss."""
+        noise, x, last = random.Random(8), [], 0.0
+        for i in range(round(seconds * rate)):
+            time = i / rate - .2
+            last += .1 * (noise.uniform(-1, 1) - last)
+            tone = .3 * math.sin(2 * math.pi * 600 * time) if time > 1.5 else 0
+            x.append((last + tone) * 10 ** -time if time > 0 else last * .002)
+        path = self.folder / f'far_{seconds}_{rate}.wav'
+        distant_sounds.write_sound(path, x, rate, 0)
+        return path
+
+    def test_far_takes_colour_and_fall_and_tail_of_the_recording(self):
+        rate, noise = 22050, random.Random(9)
+        near = [noise.uniform(-.8, .8) * 10 ** (-1.5 * i / rate) for i in range(4 * rate)]
+        real = check_sounds.mono_values(check_sounds.read_sound(self.far_shot()))
+        made = {bass: distant_sounds.far(near, rate, distant_sounds.FarSettings(bass=bass), real) for bass in (0, 8)}
+        recorded = distant_sounds.at_loudness(distant_sounds.from_start(real, rate), rate, -20)
+        self.assertAlmostEqual(len(made[0]) / rate, 2.33 + distant_sounds.OUTLAST, places=2)
+
+        def level(x: list[float], start: float, end: float) -> float:
+            return check_sounds.decibels(sum(v * v for v in x[round(start * rate):round(end * rate)]))
+        bands = {bass: distant_sounds.far_split(x, rate) for bass, x in made.items()}
+        theirs = distant_sounds.far_split(recorded, rate)
+        misses = [level(ours, .05, .25) - level(real_band, .05, .25) for ours, real_band in zip(bands[0][2:7], theirs[2:7])]
+        self.assertLess(max(misses) - min(misses), 4, 'the colour is the recording\'s')
+        fall = [level(x, .05, .15) - level(x, .55, .65) for x in (made[0], recorded)]
+        self.assertAlmostEqual(*fall, delta=3)
+        tone = [level(distant_sounds.far_split(x, rate)[4], 1.75, 2) - level(x, .05, .25) for x in (made[0], recorded)]
+        self.assertAlmostEqual(*tone, delta=2)
+        bass = [level(bands[b][0], .05, .4) - level(bands[b][5], .05, .4) for b in (0, 8)]
+        self.assertAlmostEqual(bass[1] - bass[0], 8, delta=1)
+
+    def test_far_of_a_short_near_sound_ends_with_the_recording(self):
+        near = check_sounds.mono_values(check_sounds.read_sound(self.near))
+        real = check_sounds.mono_values(check_sounds.read_sound(self.far_shot(2.2)))
+        made = distant_sounds.far(near, 22050, distant_sounds.FarSettings(), real)
+        self.assertAlmostEqual(len(made) / 22050, 2.03, places=2)
+        self.assertTrue(any(made[-2205:-1103]))
+
+    def test_a_recording_at_another_rate_keeps_its_pitch_and_level(self):
+        tone = [math.sin(2 * math.pi * 1000 * i / 48000) for i in range(24000)]
+        out = distant_sounds.resampled(tone, 48000, 44100)
+        self.assertEqual(len(out), 22050)
+        self.assertLess(max(abs(v - math.sin(2 * math.pi * 1000 * i / 44100)) for i, v in list(enumerate(out))[200:-200]), 0.002)
+        high = distant_sounds.resampled([math.sin(2 * math.pi * 15000 * i / 48000) for i in range(24000)], 48000, 22050)
+        self.assertLess(max(map(abs, high[200:-200])), 0.01, 'what the new rate cannot hold must go')
+
     def test_echo_comes_from_a_real_recording(self):
         rate, near = 22050, check_sounds.mono_values(check_sounds.read_sound(self.near))
         source = check_sounds.mono_values(check_sounds.read_sound(self.real_shot()))
@@ -364,31 +416,33 @@ class DistantSounds(unittest.TestCase):
         boom = distant_sounds.split(added[0], rate)[0]
         self.assertLess(level(boom, .62, .78), level(added[0], .62, .78) - 10, 'the boom of the recording must stay out')
 
-    def test_echo_recording_turns_echo_on_for_both(self):
-        self.run_tool('--intermediate', 'length=1.2', '--far', 'length=1.2', 'echo=-60')
-        plain = self.highs('intermediate', .6, .8), self.highs('far', .6, .8)
-        code, out = self.run_tool('--echo-from', str(self.real_shot()), '--intermediate', 'length=1.2', '--far', 'length=1.2')
-        self.assertEqual(code, 0, out)
-        self.assertGreater(self.highs('intermediate', .6, .8), plain[0] + 10)
-        self.assertGreater(self.highs('far', .6, .8), plain[1] + 10)
+    def test_echo_recording_turns_echo_on(self):
+        self.run_tool('--intermediate', 'length=1.2')
+        plain = self.highs('intermediate', .6, .8)
+        for rate in (22050, 44100):
+            code, out = self.run_tool('--echo-from', str(self.real_shot(rate)), '--intermediate', 'length=1.2')
+            self.assertEqual(code, 0, out)
+            self.assertGreater(self.highs('intermediate', .6, .8), plain + 10)
 
-    def test_bad_echo_recording_is_refused(self):
-        code, out = self.run_tool('--echo-from', str(self.real_shot(44100)))
-        self.assertEqual(code, 1)
-        self.assertIn('convert one of them', out)
+    def test_bad_recording_is_refused(self):
         short, silent = self.folder / 'short.wav', self.folder / 'silent.wav'
         distant_sounds.write_sound(short, [.5] * 5000, 22050, 0)
         distant_sounds.write_sound(silent, [0.0] * 22050, 22050, 0)
         for path, message in ((short, 'too short'), (silent, 'is silent'), (self.folder / 'none.wav', 'none.wav')):
-            code, out = self.run_tool('--echo-from', str(path))
-            self.assertEqual(code, 2)
-            self.assertIn(message, out)
+            for option in ('--echo-from', '--far-from'):
+                code, out = self.run_tool(option, str(path))
+                self.assertEqual(code, 2)
+                self.assertIn(message, out)
+        code, out = self.run_tool('--far', 'bass=3')
+        self.assertEqual(code, 2)
+        self.assertIn('--far needs --far-from', out)
 
     def test_same_input_gives_the_same_file(self):
-        self.run_tool('--intermediate', 'length=0.5', '--far', 'length=0.6')
-        first = self.made('far').data
-        self.run_tool('--intermediate', 'length=0.5', '--far', 'length=0.6')
-        self.assertEqual(first, self.made('far').data)
+        words = '--intermediate', 'length=0.5', 'echo=0', '--far-from', str(self.far_shot(2.2)), '--far', 'length=1.5'
+        self.run_tool(*words)
+        first = self.made('intermediate').data, self.made('far').data
+        self.run_tool(*words)
+        self.assertEqual(first, (self.made('intermediate').data, self.made('far').data))
 
     def test_silence_in_front_of_the_near_sound_is_dropped(self):
         x = check_sounds.mono_values(check_sounds.read_sound(self.near))
@@ -397,7 +451,11 @@ class DistantSounds(unittest.TestCase):
     def test_bad_input_is_refused(self):
         for words, message in ((['treble=3'], 'unknown setting'), (['pop=loud'], 'needs a number'), (['pop=nan'], 'finite'),
                                (['length=0.1'], 'at least 0.5'), (['silence=-1'], 'below 0')):
-            code, out = self.run_tool('--far', *words)
+            code, out = self.run_tool('--intermediate', *words)
+            self.assertEqual(code, 2)
+            self.assertIn(message, out)
+        for word, message in (('pop=3', 'unknown setting'), ('join=-1', 'below 0')):
+            code, out = self.run_tool('--far', word)
             self.assertEqual(code, 2)
             self.assertIn(message, out)
         code, out = self.run_tool('--out', str(self.folder), near=(str(self.folder / 'shot_far.wav'),))
