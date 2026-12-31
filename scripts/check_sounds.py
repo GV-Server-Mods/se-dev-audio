@@ -171,19 +171,23 @@ def decibels(power: float) -> float:
     return 10 * math.log10(power) if power > 0 else -math.inf
 
 
+def loudness(x: list[float], rate: int) -> float:
+    """K-weighted loudness of the loudest 0.4 s, dB."""
+    total, sums = 0.0, [0.0]
+    for v in k_weighted(x, rate):
+        total += v * v
+        sums.append(total)
+    size, step = int(WINDOW * rate), int(STEP * rate)
+    starts = range(0, max(1, len(x) - size + 1), step)
+    return decibels(max(sums[min(s + size, len(x))] - sums[s] for s in starts) / size)
+
+
 def levels(sound: Sound) -> tuple[float, float]:
-    """Peak and loudness in dB. Loudness: K-weighted, loudest 0.4 s."""
+    """Peak and loudness in dB."""
     x = mono_values(sound)
     if not x:
         return -math.inf, -math.inf
-    total, sums = 0.0, [0.0]
-    for v in k_weighted(x, sound.rate):
-        total += v * v
-        sums.append(total)
-    size, step = int(WINDOW * sound.rate), int(STEP * sound.rate)
-    starts = range(0, max(1, len(x) - size + 1), step)
-    loudest = max(sums[min(s + size, len(x))] - sums[s] for s in starts)
-    return decibels(max(v * v for v in x)), decibels(loudest / size)
+    return decibels(max(v * v for v in x)), loudness(x, sound.rate)
 
 
 def describe(sound: Sound) -> str:

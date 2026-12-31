@@ -3,6 +3,7 @@ import contextlib
 import io
 import math
 import os
+import random
 import struct
 import subprocess
 import sys
@@ -15,6 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, 'scripts'), os.path.join(ROOT, 'tools')]
 import check_skill  # noqa: E402
 import check_sounds  # noqa: E402
+import distant_sounds  # noqa: E402
 import how  # noqa: E402
 
 RATE = 44100
@@ -248,6 +250,93 @@ class CheckSounds(unittest.TestCase):
             self.assertIn('+512 samples (+11.6 ms)', out)
             _, out = self.run_tool('--compare', str(source), str(source))
             self.assertIn('same length', out)
+
+
+def shot(seconds: float = 0.8, rate: int = 22050) -> bytes:
+    """A burst of noise over a low boom, both dying away."""
+    noise = random.Random(1)
+    values = [0.4 * math.exp(-i / rate * 6) * (math.sin(2 * math.pi * 70 * i / rate) + noise.uniform(-1, 1))
+              for i in range(round(seconds * rate))]
+    data = struct.pack(f'<{len(values)}h', *(round(v * 32767) for v in values))
+    return riff(b'WAVE', struct.pack('<HHIIHH', 1, 1, rate, rate * 2, 2, 16), data)
+
+
+class DistantSounds(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.near = self.folder / 'shot.wav'
+        self.near.write_bytes(shot())
+
+    def run_tool(self, *args: str, near: tuple[str, ...] = ()) -> tuple[int, str]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            try:
+                code = distant_sounds.main([str(self.near), *near, '--out', str(self.folder / 'made'), *args])
+            except SystemExit as stop:
+                code = int(stop.code or 0)
+        return code, out.getvalue()
+
+    def made(self, tier: str) -> check_sounds.Sound:
+        return check_sounds.read_sound(self.folder / 'made' / f'shot_{tier}.wav')
+
+    def test_bands_add_up_to_the_sound(self):
+        x = check_sounds.mono_values(check_sounds.read_sound(self.near))
+        again = distant_sounds.added(distant_sounds.split(x, 22050))
+        self.assertLess(max(abs(a - b) for a, b in zip(x, again)), 1e-9)
+
+    def test_length_level_and_silence(self):
+        code, out = self.run_tool('--intermediate', 'length=1.5', 'level=-7', '--far', 'length=1', 'silence=0.5', 'level=-12')
+        self.assertEqual(code, 0, out)
+        middle, far = self.made('intermediate'), self.made('far')
+        self.assertEqual((middle.channels, middle.rate, middle.bits), (1, 22050, 16))
+        self.assertAlmostEqual(middle.seconds, 1.5, places=2)
+        self.assertAlmostEqual(far.seconds, 1.5, places=2)
+        self.assertFalse(any(check_sounds.mono_values(far)[:11000]))
+        near = check_sounds.levels(check_sounds.read_sound(self.near))[1]
+        self.assertAlmostEqual(check_sounds.levels(middle)[1], near - 7, delta=0.2)
+        self.assertAlmostEqual(check_sounds.levels(far)[1], near - 12, delta=0.2)
+
+    def highs(self, tier: str, start: float, end: float) -> float:
+        """Level above 1 kHz between two times, against the whole sound."""
+        sound = self.made(tier)
+        x = check_sounds.mono_values(sound)
+        high = distant_sounds.added(distant_sounds.split(x, sound.rate)[3:])[int(start * sound.rate):int(end * sound.rate)]
+        return check_sounds.decibels(sum(v * v for v in high) / sum(v * v for v in x))
+
+    def test_settings_do_what_they_say(self):
+        self.run_tool('--intermediate', 'echo=-60', 'length=0.6', '--far', 'echo=-60', 'length=0.6')
+        plain_pop, plain_gap = self.highs('intermediate', 0, .03), self.highs('intermediate', .15, .5)
+        self.assertLess(self.highs('far', 0, .03), plain_pop - 3)
+        self.run_tool('--intermediate', 'echo=-60', 'pop=6', 'length=0.6', '--far', 'length=0.5')
+        self.assertGreater(self.highs('intermediate', 0, .03), plain_pop + 4)
+        self.run_tool('--intermediate', 'length=0.6', '--far', 'length=0.5')
+        self.assertGreater(self.highs('intermediate', .15, .5), plain_gap + 6)
+
+    def test_same_input_gives_the_same_file(self):
+        self.run_tool('--intermediate', 'length=0.5', '--far', 'length=0.6')
+        first = self.made('far').data
+        self.run_tool('--intermediate', 'length=0.5', '--far', 'length=0.6')
+        self.assertEqual(first, self.made('far').data)
+
+    def test_silence_in_front_of_the_near_sound_is_dropped(self):
+        x = check_sounds.mono_values(check_sounds.read_sound(self.near))
+        self.assertLessEqual(abs(len(distant_sounds.without_lead([0.0] * 9000 + x, 22050)) - len(x)), 50)
+
+    def test_bad_input_is_refused(self):
+        for words, message in ((['treble=3'], 'unknown setting'), (['pop=loud'], 'needs a number'), (['pop=nan'], 'finite'),
+                               (['length=0.1'], 'at least 0.5'), (['silence=-1'], 'below 0')):
+            code, out = self.run_tool('--far', *words)
+            self.assertEqual(code, 2)
+            self.assertIn(message, out)
+        code, out = self.run_tool('--out', str(self.folder), near=(str(self.folder / 'shot_far.wav'),))
+        self.assertEqual(code, 2)
+        self.assertIn('would replace a near one', out)
+        self.near.write_bytes(pcm(volume=0))
+        code, out = self.run_tool()
+        self.assertEqual(code, 1)
+        self.assertIn('is silent', out)
 
 
 if __name__ == '__main__':
