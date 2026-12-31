@@ -312,7 +312,21 @@ class DistantSounds(unittest.TestCase):
         self.run_tool('--intermediate', 'echo=-60', 'pop=6', 'length=0.6', '--far', 'length=0.5')
         self.assertGreater(self.highs('intermediate', 0, .03), plain_pop + 4)
         self.run_tool('--intermediate', 'length=0.6', '--far', 'length=0.5')
-        self.assertGreater(self.highs('intermediate', .15, .5), plain_gap + 6)
+        self.assertGreater(self.highs('intermediate', .15, .5), plain_gap + 4)
+        self.run_tool('--intermediate', 'echo=-60', 'tail=8', 'length=0.6', '--far', 'length=0.5')
+        self.assertGreater(self.highs('intermediate', .15, .5), plain_gap + 5)
+
+    def test_echo_does_not_repeat_the_spacing_inside_the_pop(self):
+        """A pop of two equal hits 10 ms apart: copies of it would all ring at 10 ms."""
+        rate, gap, noise = 22050, 220, random.Random(3)
+        hit = [noise.uniform(-1, 1) * math.exp(-i / 60) for i in range(400)]
+        near = [a + b for a, b in zip(hit + [0.0] * 21650, [0.0] * gap + hit + [0.0] * 21430)]
+        echo = distant_sounds.echo(distant_sounds.split(near, rate), distant_sounds.INTERMEDIATE, distant_sounds.Settings(), 0,
+                                   rate, random.Random(1))[rate // 10:]
+
+        def repeat(delay: int) -> float:
+            return abs(sum(a * b for a, b in zip(echo, echo[delay:]))) / sum(v * v for v in echo)
+        self.assertLess(max(repeat(delay) for delay in range(gap - 2, gap + 3)), 0.1)
 
     def test_same_input_gives_the_same_file(self):
         self.run_tool('--intermediate', 'length=0.5', '--far', 'length=0.6')

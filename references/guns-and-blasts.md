@@ -37,7 +37,7 @@ Sizes here: **light** = rifles to small autocannons, **medium** = large autocann
 - **A loop's distant sound comes with the flash.** With a delay every burst sounds a second short.
 - **Switch without a blend** when the far file is delayed: a blend plays a second burst.
 - **A middle version is possible,** with more of the highs than the far one: list two distant versions (`references/game-sound.md`, "Distant versions"). It costs no more places. Compare near, middle and far with near and far by ear before making it for every gun.
-- **`python <skill>/scripts/distant_sounds.py shot.wav --out made` makes both** from the near sound; `--help` explains its settings (highs, pop, echo, length, level, silence). A prototype: its defaults follow the measurements below, not yet a listener's verdict.
+- **`python <skill>/scripts/distant_sounds.py shot.wav --out made` makes both** from the near sound; `--help` explains its settings (highs, pop, tail, echo, length, level, silence). A prototype: its defaults follow the measurements below, not yet a listener's verdict.
 - **What real middle-range recordings keep,** measured on one cannon and one mortar recorded close and farther off:
   - the pop: against the boom, the first 50 ms loses up to 6 dB between 250 Hz and 4 kHz, and 6 to 10 dB above;
   - a gap behind it: until 0.3 s the hiss loses 3 to 15 dB, most at the top, and on the cannon about 20 dB after that;
@@ -45,6 +45,7 @@ Sizes here: **light** = rifles to small autocannons, **medium** = large autocann
 
   One filter over the whole sound dulls the pop, leaves the hiss and adds no echo. A howitzer recorded from afar has a duller pop and one broad echo at 1.1 to 1.3 s.
 - **Echo the highs, not the boom:** a second boom is heard as another barrel.
+- **Make that echo from dense noise in one smooth swell,** never from copies of the pop. A listener heard copies as a metallic rattle: each repeats the spacing of the hits inside the pop (a ring at 8 to 16 ms), and copies in groups 80 ms apart pulse. If in doubt leave the echo out and keep more of the near sound's own ring.
 - **[HARD] With WeaponCore** (citations at commit `6e01748`, under `Data/Scripts/CoreSystems/`):
   - **Shots and hits choose their version each time** (`AudioVisual/AvShot.cs:995-1021`, `:1045-1065`). A firing loop chooses once a burst, and its `End` wave chooses again as the burst stops (`EntityComp/Parts/Weapon/WeaponAv.cs:481-487`, `:530-541`), so make the versions' `End` waves fit each other's loops.
   - **The near cue's `MaxDistance` limits every version** of a hit, burst, flight or per-shot firing sound: give it the full range of the farthest. For hits on ground, players, shields or water it is still the plain `HitSound` cue's that counts. The distant cues' own are never read (`Definitions/SerializedConfigs/AmmoConstants.cs:1440-1467`). The game's own cues with near ranges of 200 to 300 m are therefore cut off there.

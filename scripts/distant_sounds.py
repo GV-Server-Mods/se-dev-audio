@@ -2,12 +2,13 @@
 
   python <skill>/scripts/distant_sounds.py shot.wav --out made            made/shot_intermediate.wav, made/shot_far.wav
   python <skill>/scripts/distant_sounds.py shot_a.wav shot_b.wav --out made        a set of variants, each with its own echo
-  python <skill>/scripts/distant_sounds.py shot.wav --out made --intermediate pop=4 echo=3 --far highs=-4 silence=1
+  python <skill>/scripts/distant_sounds.py shot.wav --out made --intermediate pop=4 echo=-60 --far highs=-4 silence=1
 
 Settings, after --intermediate or --far as name=number; 0 dB is the measured default:
   highs    dB, everything above 250 Hz, pop and echo included: down is duller, up is clearer
   pop      dB, the crack at the start alone, taken from the near sound itself
-  echo     dB, the open-air echoes and the roll behind the boom; -60 is none
+  tail     dB, the near sound's own highs behind the pop: up keeps more of the recording's ring
+  echo     dB, the computed open-air echo; -60 or less leaves it out, so that only the filtered near sound is left
   length   s without the silence; 0 is as long as the near sound, at least until the last echo
   level    dB of loudness against the near sound (K-weighted, loudest 0.4 s); -4 and -9 if left out
   silence  s in front, so that the shot comes after the flash
@@ -15,8 +16,9 @@ Settings, after --intermediate or --far as name=number; 0 dB is the measured def
 What it does, from close, middle and far recordings of the same guns. A filter alone gives only the first:
 1. Takes highs off: at middle range 2 to 4 dB up to 4 kHz and 7 to 10 above, from afar a steeper slope.
 2. Keeps the pop: its first 25 ms lose little, the hiss after it 5 to 15 dB more.
-3. Puts echoes of that pop in the gap, in smeared groups between 0.1 and 0.4 s and again near 1 s, and a soft roll
-   under the boom. The boom has no separate echo, so one shot stays one bang.
+3. Puts an echo in the gap: a swell 0.1 to 0.4 s behind the pop, a faint one near 1 s, and a soft roll under the boom.
+   It is dense noise in the colour of the pop, never copies of the pop: copies ring and rattle, since each repeats the
+   spacing of the hits inside the pop. The boom has no separate echo, so one shot stays one bang.
 Not for loops: the game picks near or far as a sound starts. Wire the tiers with the nearest DistantSound first.
 
 Reads PCM or float .wav, first channel (decode an .xwm first: xWMAEncode in.xwm out.wav); writes 16-bit mono .wav at the
@@ -36,13 +38,12 @@ from check_sounds import SoundError, biquad, loudness, mono_values, read_sound
 EDGES = (250, 500, 1000, 2000, 4000, 8000)  # Hz, between the seven bands
 POP_HOLD, POP_GONE, LATE = 0.025, 0.08, 0.5  # s after the pop starts
 ECHO_SOURCE = 0.07  # s of the pop that echoes
-ROLL_TOP = 900  # Hz
+ROLL_BANDS = 3  # the roll reaches up to 1 kHz
+NO_ECHO = -60  # dB
 ECHO_CAP = -6  # dB against the pop: nearer than that an echo is heard as a second shot
-BED = -9  # dB of the noise between the echoes, against the echoes
+ECHO_DULLS = (0, 0, -1, -2, -6, -14, -26)  # dB a second, for each band
 CEILING = 0.98
 SHORTEST = 0.5  # s
-
-Taps = list[tuple[int, float]]
 
 
 @dataclass(frozen=True)
@@ -50,16 +51,11 @@ class Settings:
     """What a user turns."""
     highs: float = 0.0
     pop: float = 0.0
+    tail: float = 0.0
     echo: float = 0.0
     length: float = 0.0
     level: float = -6.0
     silence: float = 0.0
-
-
-@dataclass(frozen=True)
-class Echo:
-    at: float  # s after the pop
-    level: float  # dB against the pop
 
 
 @dataclass(frozen=True)
@@ -68,7 +64,7 @@ class Shape:
     pop: tuple[float, ...]
     after: tuple[float, ...]
     late: tuple[float, ...]
-    echoes: tuple[Echo, ...]
+    echo: tuple[tuple[float, float], ...]  # (s after the pop, dB against the pop)
     roll: float  # dB against the boom
     roll_fall: float  # s until the roll is 20 dB down
 
@@ -77,15 +73,13 @@ INTERMEDIATE = Shape(
     pop=(0, -2, -3, -4, -4, -7, -10),
     after=(0, -5, -8, -8, -10, -12, -14),
     late=(0, -10, -16, -18, -20, -22, -24),
-    echoes=(Echo(.11, -9), Echo(.18, -9), Echo(.26, -10), Echo(.34, -13), Echo(.42, -15), Echo(.56, -20), Echo(.75, -25),
-            Echo(1.03, -27), Echo(1.16, -28), Echo(1.32, -31)),
+    echo=((.03, -40), (.1, -14), (.16, -11), (.26, -13), (.4, -20), (.6, -26), (.95, -33), (1.15, -31), (1.4, -36), (2, -55)),
     roll=-16, roll_fall=1.2)
 FAR = Shape(
     pop=(0, -3, -5, -8, -13, -20, -30),
     after=(0, -10, -13, -17, -22, -28, -36),
     late=(0, -12, -16, -20, -26, -32, -40),
-    echoes=(Echo(.16, -14), Echo(.29, -16), Echo(.41, -18), Echo(.55, -21), Echo(.8, -24), Echo(1.05, -22), Echo(1.2, -20),
-            Echo(1.33, -22), Echo(1.6, -28)),
+    echo=((.04, -40), (.14, -18), (.22, -16), (.38, -19), (.6, -24), (.85, -27), (1.15, -23), (1.4, -27), (2.2, -48)),
     roll=-10, roll_fall=2.0)
 
 
@@ -147,72 +141,45 @@ def curve(points: list[tuple[int, float]], samples: int) -> list[float]:
     return out + [ratio(points[-1][1])] * (samples - len(out))
 
 
-def dulled(bands: list[list[float]], shape: Shape, settings: Settings, pop: int, rate: int) -> list[float]:
-    """The near sound with highs taken off: little from the pop, more from the noise behind it."""
+def dulled(bands: list[list[float]], shape: Shape, settings: Settings, pop: int, rate: int) -> list[list[float]]:
+    """The bands of the near sound with highs taken off: little from the pop, more from the noise behind it."""
     marks = [round(s * rate) + pop for s in (POP_HOLD, POP_GONE, LATE)]
     out = []
     for i, band in enumerate(bands):
         highs = settings.highs if i else 0.0
+        tail = highs + (settings.tail if i else 0.0)
         crack = shape.pop[i] + highs + (settings.pop if i else 0.0)
-        gains = curve([(0, crack), (marks[0], crack), (marks[1], shape.after[i] + highs), (marks[2], shape.late[i] + highs)],
+        gains = curve([(0, crack), (marks[0], crack), (marks[1], shape.after[i] + tail), (marks[2], shape.late[i] + tail)],
                       len(band))
         out.append([v * g for v, g in zip(band, gains)])
+    return out
+
+
+def echo(direct: list[list[float]], shape: Shape, settings: Settings, pop: int, rate: int, rng: random.Random) -> list[float]:
+    """Dense noise, each band as loud as that band of the pop allows, that swells and dies as echoes in open air do."""
+    samples = len(direct[0])
+    noise = split([rng.gauss(0, 1) for _ in range(samples)], rate)
+    out = []
+    for i, (band, hiss) in enumerate(zip(direct, noise)):
+        even = 1 / math.sqrt(sum(v * v for v in hiss) / samples)
+        parts: list[list[float]] = []
+        if i:
+            top = even * loudest(band[:pop + round(ECHO_SOURCE * rate)], rate)
+            levels = [(at, min(ECHO_CAP, level + settings.echo) + ECHO_DULLS[i] * at) for at, level in shape.echo]
+            levels.append((levels[-1][0] + 1, levels[-1][1] - 40))
+            parts.append(swell(levels, top, pop, rate, samples))
+        if i < ROLL_BANDS:
+            level = shape.roll + settings.echo
+            levels = [(.02, level - 30), (.12, level), (3 * shape.roll_fall, level - 58)]
+            parts.append(swell(levels, even * loudest(band, rate, .1), pop, rate, samples))
+        out.append([v * math.hypot(*gains) for v, *gains in zip(hiss, *parts)])
     return added(out)
 
 
-def scatter(x: list[float], taps: Taps, samples: int) -> list[float]:
-    """The sum of delayed copies."""
-    out = [0.0] * samples
-    for delay, gain in taps:
-        part = x[:max(0, samples - delay)]
-        out[delay:delay + len(part)] = [a + gain * v for a, v in zip(out[delay:delay + len(part)], part)]
-    return out
-
-
-def smear(rng: random.Random, seconds: float, rate: int) -> Taps:
-    """An echo from many surfaces: a quick rise, a slower fall, too dense to hear a second bang in it."""
-    count = 60 + round(1500 * seconds)
-    return [(round(seconds * rate * (at := rng.random() ** 1.5)), rng.choice((-1, 1)) * min(1.0, at * 8 + .3) * math.exp(-3 * at))
-            for _ in range(count)]
-
-
-def bed(pop: list[float], shape: Shape, rate: int, samples: int, rng: random.Random) -> list[float]:
-    """Noise that follows the level of the echoes and fills the gaps between them."""
-    points = [(0, shape.echoes[0].level)] + [(round(e.at * rate), e.level) for e in shape.echoes]
-    end = min(samples, points[-1][0] + rate // 4)
-    gains = curve(points + [(end, points[-1][1] - 15)], end)
-    taps = [(at := rng.randrange(rate // 25, max(rate // 25 + 1, end)), rng.choice((-1, 1)) * gains[min(at, end - 1)])
-            for _ in range(900 * end // rate)]
-    return low_pass(scatter(pop, taps, samples), 5000, rate)
-
-
-def echoes(pop: list[float], shape: Shape, settings: Settings, rate: int, samples: int, rng: random.Random) -> list[float]:
-    """Groups of echoes of the pop, later ones wider and duller, with noise between them."""
-    top = loudest(pop, rate)
-    out = bed(pop, shape, rate, samples, rng)
-    strongest = min(ECHO_CAP, max(echo.level for echo in shape.echoes) + settings.echo)
-    gain = ratio(strongest + BED) * top / max(loudest(out, rate), 1e-12)
-    out = [v * gain for v in out]
-    for echo in shape.echoes:
-        at = echo.at * rng.uniform(.88, 1.12)
-        group = scatter(pop, smear(rng, .04 + .22 * at, rate), len(pop) + round((.05 + .22 * at) * rate))
-        group = low_pass(group, 8000 / (1 + 1.5 * at), rate)
-        level = min(ECHO_CAP, echo.level + settings.echo + rng.uniform(-1.5, 1.5))
-        gain = ratio(level) * top / max(loudest(group, rate), 1e-12)
-        out = [a + b for a, b in zip(out, scatter(group, [(round(at * rate), gain)], samples))]
-    return out
-
-
-def roll(boom: list[float], shape: Shape, settings: Settings, rate: int, samples: int, rng: random.Random) -> list[float]:
-    """Dense open-air echo under the boom, from two rounds of scattering."""
-    near = [(round(rng.uniform(0, .09) * rate), rng.choice((-1, 1))) for _ in range(28)]
-    wide = []
-    for _ in range(45):
-        at = rng.uniform(.05, 1.3 * shape.roll_fall)
-        wide.append((round(at * rate), rng.choice((-1, 1)) * ratio(-20 * at / shape.roll_fall)))
-    out = scatter(scatter(boom, near, samples), wide, samples)
-    gain = ratio(shape.roll + settings.echo) * loudest(boom, rate, .1) / max(loudest(out, rate, .1), 1e-12)
-    return [v * gain for v in out]
+def swell(levels: list[tuple[float, float]], top: float, pop: int, rate: int, samples: int) -> list[float]:
+    """Gains from (s after the pop, dB) points, nothing before the first."""
+    points = [(pop + round(at * rate), level) for at, level in levels]
+    return [0.0] * min(points[0][0], samples) + [top * g for g in curve(points, samples)][:max(0, samples - points[0][0])]
 
 
 def faded(x: list[float], rate: int) -> list[float]:
@@ -227,17 +194,15 @@ def faded(x: list[float], rate: int) -> list[float]:
 
 def distant(near: list[float], rate: int, shape: Shape, settings: Settings, seed: str) -> list[float]:
     """One distant version, as loud as asked, without the silence in front."""
-    seconds = settings.length or max(len(near) / rate, shape.echoes[-1].at + .5)
+    seconds = settings.length or max(len(near) / rate, shape.echo[-1][0])
     samples = round(seconds * rate)
     x = (near + [0.0] * samples)[:samples]
     bands = split(x, rate)
     start = pop_start(added(bands[1:]), rate)
-    rng = random.Random(seed)
-
     direct = dulled(bands, shape, settings, start, rate)
-    crack = [v - b for v, b in zip(direct, bands[0])][:start + round(ECHO_SOURCE * rate)]
-    out = added([direct, echoes(faded(crack, rate), shape, settings, rate, samples, rng),
-                 roll(low_pass(direct, ROLL_TOP, rate), shape, settings, rate, samples, rng)])
+    out = added(direct)
+    if settings.echo > NO_ECHO:
+        out = added([out, echo(direct, shape, settings, start, rate, random.Random(seed))])
     out = faded(out, rate)
     gain = ratio(loudness(near, rate) + settings.level - loudness(out, rate))
     return [v * gain for v in out]
