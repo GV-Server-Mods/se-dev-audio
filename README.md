@@ -32,7 +32,7 @@ Put the repo in a folder named `se-dev-audio` inside your agent's skills folder:
 ```
 python scripts/check_sounds.py <mod folder>
 python scripts/check_sounds.py --compare source.wav loop.xwm
-python scripts/distant_sounds.py shot.wav --out made --intermediate pop=3 --far silence=1
+python scripts/distant_sounds.py shot.wav --out made --intermediate pop=8 --far silence=1
 python scripts/how.py distant shots
 ```
 

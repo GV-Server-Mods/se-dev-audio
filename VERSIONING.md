@@ -16,6 +16,7 @@ Semantic Versioning (`MAJOR.MINOR.PATCH`). Record each release in the changelog 
 
 ## Changelog
 
+- **0.6.0** (2026-12-30): the intermediate default of `scripts/distant_sounds.py` is a listener's pick: the pop raised 6 dB, no computed echo (`echo=0` turns it on).
 - **0.5.0** (2026-12-30): `scripts/distant_sounds.py` makes its echo from dense noise instead of copies of the pop, which rang and rattled; new setting `tail`, and `echo=-60` leaves only the filtered near sound.
 - **0.4.0** (2026-12-30): prototype `scripts/distant_sounds.py`, which makes an intermediate and a far version of a near one-shot, and what recordings at middle range keep (`references/guns-and-blasts.md`, "Distant shots").
 - **0.3.0** (2026-12-30): corrected: a running loop changes between near and far once per start, not each time its owner updates it, and a blend freezes. Added: several `DistantSound` entries (order, blends, range) and what WeaponCore does with them.

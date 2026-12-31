@@ -2,21 +2,23 @@
 
   python <skill>/scripts/distant_sounds.py shot.wav --out made            made/shot_intermediate.wav, made/shot_far.wav
   python <skill>/scripts/distant_sounds.py shot_a.wav shot_b.wav --out made        a set of variants, each with its own echo
-  python <skill>/scripts/distant_sounds.py shot.wav --out made --intermediate pop=4 echo=-60 --far highs=-4 silence=1
+  python <skill>/scripts/distant_sounds.py shot.wav --out made --intermediate pop=3 echo=0 --far highs=-4 silence=1
 
-Settings, after --intermediate or --far as name=number; 0 dB is the measured default:
+Settings, after --intermediate or --far as name=number. 0 dB is what recordings at that range measured, and the default
+except where given:
   highs    dB, everything above 250 Hz, pop and echo included: down is duller, up is clearer
-  pop      dB, the crack at the start alone, taken from the near sound itself
+  pop      dB, the crack at the start alone, taken from the near sound itself; the intermediate default is 6, a listener's pick
   tail     dB, the near sound's own highs behind the pop: up keeps more of the recording's ring
-  echo     dB, the computed open-air echo; -60 or less leaves it out, so that only the filtered near sound is left
-  length   s without the silence; 0 is as long as the near sound, at least until the last echo
+  echo     dB, the computed open-air echo; -60 or less leaves it out, so that only the filtered near sound is left, which
+           is the intermediate default; echo=0 turns it on
+  length   s without the silence; 0 is as long as the near sound, or until the last echo if that is later
   level    dB of loudness against the near sound (K-weighted, loudest 0.4 s); -4 and -9 if left out
   silence  s in front, so that the shot comes after the flash
 
 What it does, from close, middle and far recordings of the same guns. A filter alone gives only the first:
 1. Takes highs off: at middle range 2 to 4 dB up to 4 kHz and 7 to 10 above, from afar a steeper slope.
 2. Keeps the pop: its first 25 ms lose little, the hiss after it 5 to 15 dB more.
-3. Puts an echo in the gap: a swell 0.1 to 0.4 s behind the pop, a faint one near 1 s, and a soft roll under the boom.
+3. If echo is on, fills the gap: a swell 0.1 to 0.4 s behind the pop, a faint one near 1 s, and a soft roll under the boom.
    It is dense noise in the colour of the pop, never copies of the pop: copies ring and rattle, since each repeats the
    spacing of the hits inside the pop. The boom has no separate echo, so one shot stays one bang.
 Not for loops: the game picks near or far as a sound starts. Wire the tiers with the nearest DistantSound first.
@@ -39,7 +41,7 @@ EDGES = (250, 500, 1000, 2000, 4000, 8000)  # Hz, between the seven bands
 POP_HOLD, POP_GONE, LATE = 0.025, 0.08, 0.5  # s after the pop starts
 ECHO_SOURCE = 0.07  # s of the pop that echoes
 ROLL_BANDS = 3  # the roll reaches up to 1 kHz
-NO_ECHO = -60  # dB
+NO_ECHO = -60.0  # dB
 ECHO_CAP = -6  # dB against the pop: nearer than that an echo is heard as a second shot
 ECHO_DULLS = (0, 0, -1, -2, -6, -14, -26)  # dB a second, for each band
 CEILING = 0.98
@@ -68,6 +70,9 @@ class Shape:
     roll: float  # dB against the boom
     roll_fall: float  # s until the roll is 20 dB down
 
+
+INTERMEDIATE_DEFAULTS = Settings(pop=6, echo=NO_ECHO, level=-4)
+FAR_DEFAULTS = Settings(level=-9)
 
 INTERMEDIATE = Shape(
     pop=(0, -2, -3, -4, -4, -7, -10),
@@ -194,14 +199,15 @@ def faded(x: list[float], rate: int) -> list[float]:
 
 def distant(near: list[float], rate: int, shape: Shape, settings: Settings, seed: str) -> list[float]:
     """One distant version, as loud as asked, without the silence in front."""
-    seconds = settings.length or max(len(near) / rate, shape.echo[-1][0])
+    echoing = settings.echo > NO_ECHO
+    seconds = settings.length or max(len(near) / rate, shape.echo[-1][0] if echoing else SHORTEST)
     samples = round(seconds * rate)
     x = (near + [0.0] * samples)[:samples]
     bands = split(x, rate)
     start = pop_start(added(bands[1:]), rate)
     direct = dulled(bands, shape, settings, start, rate)
     out = added(direct)
-    if settings.echo > NO_ECHO:
+    if echoing:
         out = added([out, echo(direct, shape, settings, start, rate, random.Random(seed))])
     out = faded(out, rate)
     gain = ratio(loudness(near, rate) + settings.level - loudness(out, rate))
@@ -264,8 +270,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--far', nargs='*', default=[], metavar='name=number', help='settings of the far version')
     args = parser.parse_args(argv)
     try:
-        tiers = [('intermediate', INTERMEDIATE, parse_settings(args.intermediate, Settings(level=-4))),
-                 ('far', FAR, parse_settings(args.far, Settings(level=-9)))]
+        tiers = [('intermediate', INTERMEDIATE, parse_settings(args.intermediate, INTERMEDIATE_DEFAULTS)),
+                 ('far', FAR, parse_settings(args.far, FAR_DEFAULTS))]
     except ValueError as error:
         parser.error(str(error))
     if len({path.stem for path in args.near}) < len(args.near):

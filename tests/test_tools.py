@@ -306,15 +306,24 @@ class DistantSounds(unittest.TestCase):
         return check_sounds.decibels(sum(v * v for v in high) / sum(v * v for v in x))
 
     def test_settings_do_what_they_say(self):
-        self.run_tool('--intermediate', 'echo=-60', 'length=0.6', '--far', 'echo=-60', 'length=0.6')
+        self.run_tool('--intermediate', 'pop=0', 'length=0.6', '--far', 'echo=-60', 'length=0.6')
         plain_pop, plain_gap = self.highs('intermediate', 0, .03), self.highs('intermediate', .15, .5)
         self.assertLess(self.highs('far', 0, .03), plain_pop - 3)
-        self.run_tool('--intermediate', 'echo=-60', 'pop=6', 'length=0.6', '--far', 'length=0.5')
+        self.run_tool('--intermediate', 'pop=6', 'length=0.6', '--far', 'length=0.5')
         self.assertGreater(self.highs('intermediate', 0, .03), plain_pop + 4)
-        self.run_tool('--intermediate', 'length=0.6', '--far', 'length=0.5')
+        self.run_tool('--intermediate', 'pop=0', 'echo=0', 'length=0.6', '--far', 'length=0.5')
         self.assertGreater(self.highs('intermediate', .15, .5), plain_gap + 4)
-        self.run_tool('--intermediate', 'echo=-60', 'tail=8', 'length=0.6', '--far', 'length=0.5')
+        self.run_tool('--intermediate', 'pop=0', 'tail=8', 'length=0.6', '--far', 'length=0.5')
         self.assertGreater(self.highs('intermediate', .15, .5), plain_gap + 5)
+
+    def test_intermediate_default_is_a_raised_pop_without_echo(self):
+        self.run_tool('--far', 'length=0.5')
+        default = self.made('intermediate')
+        self.assertAlmostEqual(default.seconds, 0.8, places=2)
+        self.run_tool('--intermediate', 'pop=6', 'echo=-60', '--far', 'length=0.5')
+        self.assertEqual(default.data, self.made('intermediate').data)
+        self.run_tool('--intermediate', 'echo=0', '--far', 'length=0.5')
+        self.assertGreater(self.made('intermediate').seconds, 1.5)
 
     def test_echo_does_not_repeat_the_spacing_inside_the_pop(self):
         """A pop of two equal hits 10 ms apart: copies of it would all ring at 10 ms."""
