@@ -63,22 +63,24 @@ A cue takes any number of `DistantSound` entries, so near, middle and far versio
 
 ```xml
 <DistantSounds>
-  <DistantSound Distance="400" Sound="MyShotMiddle" />
-  <DistantSound Distance="1200" Sound="MyShotFar" />
+  <DistantSound DistanceCrossfade="250" Distance="400" Sound="MyShotMiddle" />
+  <DistantSound DistanceCrossfade="750" Distance="1200" Sound="MyShotFar" />
 </DistantSounds>
 ```
 
+- **Blend into every version by default.** [SOFT] A listener hears a switch as a hard cut, since loudness, colour and delay all change at one metre. Begin each blend at about 60% of the way to the entry's `Distance`, and not before the entry in front of it. Loops are the exception, below.
 - **Write them nearest first.** The game doesn't sort them. It goes down the list, stops at the first `Distance` not yet reached, and plays the last one passed (`MyEntity3DSoundEmitter.cs:872-921`). With 1200 before 400, the 400 one is skipped between the two and plays beyond 1200 m instead of the far one.
 - **Each version fades by its own `MaxDistance`, `VolumeCurve` and `Volume`** (`MyXAudio2.cs:1486-1516`), and the chosen one's range decides whether it plays at all (`MyEntity3DSoundEmitter.cs:558-565`). [SOFT] Simplest: the same `MaxDistance` and curve on all, and the steps set with `Volume`.
-- **`DistanceCrossfade` is the distance where the blend into that entry begins,** not its width; it ends at the entry's `Distance`. Left out, or as large as `Distance`, the sound switches at once; 0 blends all the way from the source (`MyEntity3DSoundEmitter.cs:883-904`, `VRage/DistantSound.cs:63`).
+- **`DistanceCrossfade` is the distance where the blend into that entry begins,** not its width; it ends at the entry's `Distance`. Left out, or as large as `Distance`, the sound switches at once; 0 blends all the way from the source (`MyEntity3DSoundEmitter.cs:883-904`, `VRage/DistantSound.cs:63`). Spell it exactly: `DistanceCrossFade` is ignored without a word, and the sound switches.
   - **With several entries, begin each blend at or beyond the `Distance` before it.** Where two blends overlap, near blends straight into far and the middle version is left out.
   - **A blend takes two places,** and for a one-shot both files run to their end (`:976-990`), unless the emitter plays again first: each `PlaySound` cuts off the second, more distant sound of the last blend, whatever `stopPrevious` says (`:852-855`). So a script that plays every shot of a gun needs several emitters in turn.
-  - **[SOFT] Silence in front of the distant file makes two bangs of one inside the blend.** Blend into a file without it, or switch. Expected from the source, not yet heard in game.
-  - **It dips.** The two volumes always add up to 1, which leaves unrelated sounds about 3 dB softer in the middle (`:884-890`, `:987-988`). Make the distant cue a little louder, or keep the blend short.
+  - **Different silences in front of the two files are heard as an echo inside the blend,** since both start together (`:976-990`). [SOFT] One listener liked that on a cannon. Offer it as an effect, and ask before changing a delay the listener chose.
+  - **It dips.** The two volumes always add up to 1, which leaves unrelated sounds about 3 dB softer in the middle (`:884-890`, `:987-988`). [SOFT] One set of guns dipped by up to 4.5 dB and its listener still chose the blend over a switch. If the dip is heard, make the distant cue a little louder.
 - **A one-shot never changes over.** Version and blend are settled as it starts, and a player who arrives halfway hears nothing of it.
 - **A loop changes over once per start, then never again,** and only if its owner calls the emitter's `Update()`: the game's functional blocks do (`MyFunctionalBlock.cs:403`), WeaponCore never does. The change restarts the loop, and that restart clears the mark that lets it change (`MyEntity3DSoundEmitter.cs:363-368`, `:843`, `:874`, `:1030`). [SOFT] until heard in game:
   - Moving away, it goes from near to middle and stays there, and stays so on the way back. It chooses afresh when it stops and starts, or leaves its range and returns.
-  - A blend freezes where it began, almost all near: entering it uses up the one change. Give loops no `DistanceCrossfade`.
+  - A blend freezes where it began, almost all near: entering it uses up the one change. Give no `DistanceCrossfade` to a loop whose owner calls `Update()`.
+  - A WeaponCore gun loop can blend: nothing updates its emitter, so version and mix are chosen afresh at each burst and hold until it ends.
   - The range is checked before the change (`:341-375`), so a loop whose `MaxDistance` ends before the next `Distance` goes silent instead of changing.
   - For a sound that must follow the distance, a script plays each version on an emitter of its own and sets their `VolumeMultiplier`. Or, for hard switches, it calls `StopSound(true)` and then `PlaySound` as two calls, which chooses afresh but starts the loop over.
 - **In 2D the near cue always plays** (`:957-960`).

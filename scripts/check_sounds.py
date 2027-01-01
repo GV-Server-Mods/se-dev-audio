@@ -10,7 +10,8 @@ one channel in a D3 wave, Start, Loop and End in different encodings, Loopable w
 VolumeVariation with a Volume above 1, a cue name used twice, one file used as a Loop and as a Start or End, a stereo
 file in a D2 wave outside music, and a distant sound that is not in the mod. For near, middle and far versions: distant
 sounds not listed nearest first, one that can't be heard where it begins or that lies beyond the near sound's own range,
-a blend that begins before the version in front of it is reached, a blend on a loop, and a list the game never reads.
+a blend that begins before the version in front of it is reached, a switch without a blend, a misspelled
+DistanceCrossfade, a blend on a loop, and a list the game never reads.
 "note" lines may be fine: a wave or distant sound can be the game's own. "problem" lines are not; any makes exit code 1.
 
 An .xwm shows the length it decodes to, padding included, so a loop's length can be held against its source.
@@ -71,6 +72,7 @@ class Tier:
     sound: str
     distance: float
     blend_from: float  # m; the same as distance: a clean switch
+    misspelled: str  # an attribute the game ignores because of its capitals
 
 
 @dataclass
@@ -272,7 +274,10 @@ def attribute(node: ET.Element, name: str, default: float) -> float:
 def tier_from_xml(node: ET.Element) -> Tier:
     distance = attribute(node, 'Distance', 50.0)
     blend = attribute(node, 'DistanceCrossfade', -1.0)
-    return Tier(node.get('Sound') or node.get('sound') or '', distance, blend if 0 <= blend < distance else distance)
+    misspelled = next((name for name in node.attrib
+                       if name.lower() == 'distancecrossfade' and name != 'DistanceCrossfade'), '')
+    return Tier(node.get('Sound') or node.get('sound') or '', distance, blend if 0 <= blend < distance else distance,
+                misspelled)
 
 
 def cue_from_xml(node: ET.Element, source: str) -> Cue:
@@ -337,8 +342,15 @@ def check_tiers(cue: Cue, by_name: dict[str, Cue], report: Report) -> None:
             report.notes.append(f'{cue.name}: the blend into {tier.sound} begins at {tier.blend_from:g} m, before '
                                 f'{before.sound} is reached at {before.distance:g} m, so {before.sound} is never heard alone')
     if cue.loopable and any(tier.blend_from < tier.distance for tier in cue.distant):
-        report.notes.append(f'{cue.name}: a loop with DistanceCrossfade; its blend stays as it was when it began')
+        report.notes.append(f'{cue.name}: a loop with DistanceCrossfade; its blend stays as it was when it began, '
+                            'which suits a WeaponCore gun only')
+    switched = [tier.sound for tier in cue.distant if tier.blend_from >= tier.distance]
+    if switched and not cue.loopable:
+        report.notes.append(f'{cue.name}: switches to {", ".join(switched)} at one distance, which can be heard as a '
+                            'hard cut; DistanceCrossfade blends it')
     for tier in cue.distant:
+        if tier.misspelled:
+            report.problems.append(f'{cue.name}: {tier.misspelled} on {tier.sound} is ignored; write DistanceCrossfade')
         if 0 < cue.range <= tier.distance:
             report.notes.append(f'{cue.name}: is heard to {cue.range:g} m, but {tier.sound} begins at {tier.distance:g} m: '
                                 'a loop stops before it can change, and WeaponCore drops most sounds before it')

@@ -35,7 +35,7 @@ Sizes here: **light** = rifles to small autocannons, **medium** = large autocann
 - **A single-shot gun's distant sound may come late:** about 1 s of silence at the front of the file feels right in a large, realistic battle, even though one fixed wait can't match every distance. It holds a place while silent.
 - **All distant guns sound alike or muffled?** See `references/sound-design.md`, "Distance" and "Where the sources disagree with this skill".
 - **A loop's distant sound comes with the flash.** With a delay every burst sounds a second short.
-- **Switch without a blend** when the distant file is delayed: a blend plays every shot twice, that long apart.
+- **Blend into every distant version, loops on WeaponCore guns included:** a switch is heard as a hard cut. Where a delayed file makes an echo inside the blend, play that to the listener before changing the delay (`references/game-sound.md`, "Distant versions").
 - **A middle version is possible,** with more of the highs than the far one: list two distant versions (`references/game-sound.md`, "Distant versions"). It costs no more places. Compare near, middle and far with near and far by ear before making it for every gun.
 - **[HARD] With WeaponCore** (citations at commit `6e01748`, under `Data/Scripts/CoreSystems/`):
   - **Shots and hits choose their version each time** (`AudioVisual/AvShot.cs:995-1021`, `:1045-1065`). A firing loop chooses once a burst, and its `End` wave chooses again as the burst stops (`EntityComp/Parts/Weapon/WeaponAv.cs:481-487`, `:530-541`), so make the versions' `End` waves fit each other's loops.
@@ -76,8 +76,9 @@ Sizes here: **light** = rifles to small autocannons, **medium** = large autocann
 | 200 mm | 300 m | 2,000 m | 4 | 4.6 s |
 | 280 mm and up | 300 m | 2,000 m | 6 | 6.5 s |
 
-- **Distances:** a far version from about half the range the gun is fired at in play. A server sends nothing beyond its sync distance, so all of it must fit inside that. If you blend, 100 m is enough.
-- **One loudness step for all:** measure near, middle and far, then set `Volume` so that each gun keeps the same steps (5 and 11 dB here). One softer near sound makes its far one softer too, which can put a big gun behind a smaller one: compare the far versions by size.
+- **Distances:** a far version from about half the range the gun is fired at in play. A server sends nothing beyond its sync distance, so all of it must fit inside that. Blend over the last 40% of the way to each version: 500 to 800 m, then 1,200 to 2,000 m.
+- **Hold the volume, and let the far version do most of the fading.** The game fades every version by distance as well, so large steps between them take most of the loudness away early: steps of 5 and 11 dB were too much for one listener. Picked instead, in dB under the near shot with the game's own fade counted: a 20 mm gun 3 at 300 m, 8 at 1,000 m and 15 at 2,200 m; a battleship gun 2, 4 and 9. Keep every file near full level and set the steps with `Volume`, so they can be changed without a new file.
+- **Compare the far versions by size.** One softer near sound makes its far one softer too, which can put a big gun behind a smaller one.
 - **Give each near take its own middle and far file,** and never let two end in the same echo: two guns that fire together then sound hollow.
   - Middle: `--own-grain` keeps the recorded echo's loudness and colour at every moment and gives each take other fine detail. Two takes strayed 1.4 dB from two unrelated sounds, as little as chance does; giving copies a smooth shift of phase left 3 to 6 dB, since each note stays out of step to the end.
   - Far: another shot of the same far recording for each take. If it holds too few, use them again.
@@ -89,7 +90,7 @@ Sizes here: **light** = rifles to small autocannons, **medium** = large autocann
 
 ### Testing the distances in game
 
-- **Slow gun and fast gun, each on its own.** Stand well inside the near range, just before the end of the blend, just past it, and on both sides of the far switch. It should only ever get softer and duller. Faults: two bangs a shot, a burst that thins out inside the blend and comes back past it, a late thump after the burst, another gun's voice past a switch.
+- **Slow gun and fast gun, each on its own.** Stand well inside the near range, just before the end of the blend, just past it, and on both sides of the far switch. It should only ever get softer and duller. Faults: a cut at one metre, two bangs a shot that nobody asked for, a burst that thins out inside the blend and comes back past it, a late thump after the burst, another gun's voice past a switch.
 - **A burst from far away:** every shot is there, the beat stays even, and it sounds smaller than the next size up.
 - **Barrels in turn:** the bangs keep their interval at every distance.
 - **Biggest beside smaller:** the bigger gun must sound bigger at the same distance.

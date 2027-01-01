@@ -230,7 +230,7 @@ class CheckSounds(unittest.TestCase):
         self.assertIn('gone.wav is not in the mod', out)
         self.assertIn('Elsewhere is not in the mod', out)
         self.assertIn('its own list of distant sounds is not read', out)
-        self.assertIn('3 note(s)', out)
+        self.assertIn('5 note(s)', out)
 
     def tiers(self, *entries: str, reach: int = 3000, fields: str = '', **ranges: int) -> tuple[int, str]:
         wave = r'<Start>Audio\a.wav</Start>'
@@ -240,10 +240,21 @@ class CheckSounds(unittest.TestCase):
         return self.run_mod({'Audio/a.wav': pcm()}, near + ''.join(cues))
 
     def test_tiers_nearest_first_pass(self):
-        for middle in ('', 'DistanceCrossfade="200" '):
-            code, out = self.tiers(middle + 'Distance="300" Sound="Middle"', 'Distance="900" Sound="Far"')
-            self.assertEqual(code, 0, out)
-            self.assertIn('0 note(s)', out)
+        code, out = self.tiers('DistanceCrossfade="200" Distance="300" Sound="Middle"',
+                               'DistanceCrossfade="540" Distance="900" Sound="Far"')
+        self.assertEqual(code, 0, out)
+        self.assertIn('0 note(s)', out)
+
+    def test_a_switch_is_a_note_and_a_misspelled_blend_a_problem(self):
+        far = 'DistanceCrossfade="540" Distance="900" Sound="Far"'
+        code, out = self.tiers('Distance="300" Sound="Middle"', far)
+        self.assertEqual(code, 0, out)
+        self.assertIn('MyShot: switches to Middle at one distance', out)
+        code, out = self.tiers('DistanceCrossFade="200" Distance="300" Sound="Middle"', far)
+        self.assertEqual(code, 1)
+        self.assertIn('DistanceCrossFade on Middle is ignored', out)
+        _, out = self.tiers('Distance="300" Sound="Middle"', fields='<Loopable>true</Loopable>')
+        self.assertNotIn('switches to', out)
 
     def test_tier_faults(self):
         middle, far = 'Distance="300" Sound="Middle"', 'Distance="900" Sound="Far"'
