@@ -31,7 +31,7 @@ Sizes here: **light** = rifles to small autocannons, **medium** = large autocann
 
 ## Distant shots
 
-- **Make them from the gun's own near shot and a real far recording,** 6 to 12 dB softer than the near one: the shot keeps near and far one gun, the recording brings what distance does. `scripts/distant_sounds.py` does it, see "Middle and far versions of a single shot" below. For a loop, a band of the near shot (about 30 to 900 Hz for heavy guns, up to 1,500 Hz for light ones) with a longer decay served.
+- **Make them from the gun's own near shot,** softer than the near one, so that every gun keeps its own voice from afar. Add a real far recording to a few big guns only. See "Middle and far versions of a single shot" below. For a loop, a band of the near shot (about 30 to 900 Hz for heavy guns, up to 1,500 Hz for light ones) with a longer decay served.
 - **A single-shot gun's distant sound may come late:** about 1 s of silence at the front of the file feels right in a large, realistic battle, even though one fixed wait can't match every distance. It holds a place while silent.
 - **All distant guns sound alike or muffled?** See `references/sound-design.md`, "Distance" and "Where the sources disagree with this skill".
 - **A loop's distant sound comes with the flash.** With a delay every burst sounds a second short.
@@ -46,6 +46,20 @@ Sizes here: **light** = rifles to small autocannons, **medium** = large autocann
 
 ## Middle and far versions of a single shot
 
+### From the gun's own shot: try this first
+
+[SOFT] Picked by one listener on pages with about thirty guns from 20 to 420 mm, not yet heard in game. Far sounds shaped by a dozen shared recordings had all come out alike; these kept the guns apart.
+
+1. **Filter the near shot.** Far: about +5 dB at 45 Hz, -3 at 110, -6 at 280, -15 at 500 and -30 at 1,100, then down another 12 dB an octave. A filter that levels off there leaves a scratchy fizz. Middle: a gentler slope. Add no thump, crack or rumble.
+2. **Time the tail.** A gun whose far shot falls by 30 dB in under about 1.2 s, or that is short for its size, gets a longer one made of its own sound: the filtered shot convolved with random noise (countless quiet copies, scattered), then levelled to fall in a straight line in dB. Start with 2 s for a light gun and 5 s for a heavy one, 20 dB under the shot in the middle version and 15 dB in the far one. Filtered brown noise is second best; reverb and extreme time stretching sounded metallic.
+3. **Mix a whole far recording under a few big guns:** light in the middle version, stronger in the far one, none in the near one. Line up the loudest moments, not the starts, since a recording that builds up slowly comes late. Neighbouring sizes get different recordings.
+4. **Make all takes of a fast gun from one recording,** with slight variations. Three recordings in turn were heard as a cycle going round in the burst.
+5. **Measure against an untouched far recording.**
+   - Above 1 kHz, from 0.4 to 2.2 s after the shot: a real gun at 1.2 km had 24 dB less there than in the whole sound. With only 10 to 19 dB less it crackled like fireworks, so never turn up mids and highs cut out of a recording.
+   - From 90 to 220 Hz, in the first 0.6 s: raw recordings held 14 to 28% of their energy there. At 47 to 62% every gun sounded like a tom drum, so leave a recording its own bass.
+
+### With a real far recording
+
 [SOFT] Learned over several listening rounds on one heavy gun, plus measurements of real recordings: a starting point to check by ear.
 
 `python <skill>/scripts/distant_sounds.py shot.wav --out made --echo-from echo.wav --far-from far.wav` makes both versions from the near sound and two real recordings that you supply. `--help` has the settings. Its defaults are what the listener picked.
@@ -57,13 +71,13 @@ Sizes here: **light** = rifles to small autocannons, **medium** = large autocann
   - Take only what follows its bang, from 0.08 to 0.25 s after the pop, and only above 250 Hz: earlier brings a second bang, lower a second boom, which is heard as another barrel.
   - At the recording's own strength it is too much behind another gun. The pick was `echo=-9`.
 - **Middle: a crisp pop, duller hiss, real echo.** Close and middle recordings of the same guns show it: the first 50 ms loses up to 6 dB between 250 Hz and 4 kHz against the boom, the hiss behind it 3 to 15 dB. The pick has the pop raised another 6 dB.
-- **Far: colour alone isn't distance.** Cutting the highs while keeping the lows was heard as muffled, then muddy and rumbly. A hard bass punch was too much. What worked is a soft start, full but soft bass, restrained highs in the echo and a long tail, all taken from one real far recording band by band over time.
+- **Far: colour alone isn't distance.** On this gun, cutting the highs while keeping the lows was heard as muffled, then muddy and rumbly. A hard bass punch was too much. What worked is a soft start, full but soft bass, restrained highs in the echo and a long tail, all taken from one real far recording band by band over time.
 - **One far recording makes every gun it shapes sound like the same gun.** Two guns of 88 and 203 mm measured as alike afterwards as two shots of one gun. Set `bass` by size, and use another recording for each size class.
 - **The near sound must ring for about a second:** the far version turns its fading tail up by at most 24 dB, and a tail that is gone can't be turned up.
 
 ### Doing it for a whole set of guns
 
-[SOFT] Measured on a set of about fifty guns and blasts from 20 mm up, made this way. Nobody has heard these in game yet, so try one gun of each size first.
+[SOFT] Measured on a set of about fifty guns and blasts from 20 mm up, made with a real far recording. Nobody has heard these in game yet, so try one gun of each size first.
 
 **Starting values.** Bass is the tool's `bass` with a 76 mm gun as the far recording; count from your recording's own size. Without it a 20 mm gun sounds as big as an 88 mm one from afar.
 
@@ -84,7 +98,7 @@ Sizes here: **light** = rifles to small autocannons, **medium** = large autocann
   - Far: another shot of the same far recording for each take. If it holds too few, use them again.
 - **Barrels heard one after the other:** make the versions from one bang and put the bangs together afterwards, at the gun's own interval. Made in one go, the second bang drowns in the first one's fall.
 - **Fit the gap and the 128 places.** Places a gun holds = shots a second x file length, silence included; inside a blend add the near file. Cut fast guns short with a fade, cut silence off the end, and let a sound end before the next salvo if the weapon stops it there.
-- **What gets lost:** guns of 75 to 155 mm came out within 1 to 2 dB of each other from afar, since one recording shaped them all, and a hit on ground or water sounds like one on metal, since falling debris stays behind. A second far recording from a bigger gun helps the first; keep the debris in the middle version for the second.
+- **What gets lost:** guns of 75 to 155 mm came out within 1 to 2 dB of each other from afar, since one recording shaped them all, and a hit on ground or water sounds like one on metal, since falling debris stays behind. Far versions from each gun's own shot avoid the first; keep the debris in the middle version for the second.
 
 **Check the files:** `check_sounds.py` finds distant sounds in the wrong order, out of hearing or never reached. Also decode every version and look for silence, a wrong delay, peaks at full scale and an end that is cut off.
 

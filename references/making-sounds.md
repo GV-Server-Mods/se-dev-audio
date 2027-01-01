@@ -10,7 +10,8 @@
   - comb filtering (hollow, phasey) already in the recording, or two microphones summed: take one channel;
   - peaks cut flat for a long stretch; low bitrate; noise reduction that left it watery;
   - a second bang, clink, whine or mechanical noise in the tail, unless you can end the file before it;
-  - a scratch in the tail: fast ticks between about 700 and 6,000 Hz. Smoothing the rumble doesn't touch it.
+  - a scratch in the tail: fast ticks between about 700 and 6,000 Hz. Smoothing the rumble doesn't touch it. Old library tapes of blasts often flutter there.
+- **Look for jumps of a full height within one sample in the first 0.25 s** of a library recording; they can sit at the block edges of a former MP3. Bridge each over about 2 ms and the crack stays. A fade or a low-pass hides them only by taking the crack away.
 - **Take every variant from one source:** same thing, same place, same distance. Drop the take that is a few semitones off the others: one odd take is heard every time it comes round.
 - **Rights before work.** Note the origin and terms of each file as you take it.
   - A mod's files lie open in the Workshop folder, so a licence that forbids passing files on rules a source out, however much you paid for it.
@@ -23,7 +24,7 @@
 Only when whole recordings sound too small. After two failed rounds of layers, stop: offer solo recordings and single ingredients again.
 
 - **One event.** All layers start within 15 to 30 ms, low and high together, and die away together. The middle (120 to 500 Hz) ties the bass to the crack; without it the parts are heard separately.
-- **Prefer recordings to computed parts.** A synthetic pop, thump or drawn-on decay is easily heard as fake in a realistic sound. The same goes for computed echo behind a gun (`references/guns-and-blasts.md`, "Middle and far versions of a single shot"). For invented weapons see `references/sound-design.md`, "Energy weapons and other invented sounds".
+- **Prefer recordings to computed parts.** A synthetic pop, thump or drawn-on decay is easily heard as fake in a realistic sound. The same goes for computed echo behind a gun; the one kind that passed is a quiet tail made of the shot's own sound, on middle and far versions (`references/guns-and-blasts.md`, "Middle and far versions of a single shot"). For invented weapons see `references/sound-design.md`, "Energy weapons and other invented sounds".
 - **Keep the peaks and the natural fall.** Heavy saturation, limiting and drawn level curves make a blast flat and dull. Turn the whole sound down until it fits, then set loudness with the cue's `Volume`.
 - **Speed sets size, within limits.** Slowing explosions to 0.5 to 0.85 makes them bigger. Guns and engines sound stretched after 3 or 4 semitones; 4% either way is safe for making variants.
 - **Open air is part of an outdoor sound.** A dry one reads as indoors. Take the echo from a real recording made in the open, highs dying first, 7 to 14 dB under the sound (less under for bigger ones), never one clear repeat.
